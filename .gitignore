@@ -1,0 +1,20 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# Local secrets / config — never commit.
+.env
+.env.*
+
+# Downloaded training data and the HTTP cache (regenerate with `pubmed-appraiser train-design`).
+data/
+.cache/
+
+# Trained models are rebuilt locally; keep the folder only.
+models/*
+!models/.gitkeep
