@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PubMed Appraiser</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
+    --accent: #2f5bd3;
+    --supported: #1f8a4c; --mostly_supported: #5f9a2c; --weakly_supported: #b7791f; --not_supported: #c2410c; --unreliable: #b3261e;
+    --good: #1f8a4c; --bad: #c2410c; --quote: #f0f0ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151517; --card: #1f1f22; --ink: #ededf0; --muted: #a0a0a8; --line: #333338; --accent: #7d9bff;
+            --good: #5cc98a; --bad: #f08a5d; --quote: #29292d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  input[type=text] { flex: 1 1 320px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+  select, button { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+  button { background: var(--accent); color: #fff; border: none; cursor: pointer; }
+  label.opt { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  #status { color: var(--muted); min-height: 22px; margin: 8px 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  .card { padding: 0; overflow: hidden; }
+  .verdict { color: #fff; padding: 12px 16px; }
+  .verdict b { font-size: 18px; display: block; }
+  .verdict span { font-size: 14px; opacity: .95; }
+  .body { padding: 14px 16px 16px; }
+  .title { font-weight: 600; margin: 0 0 2px; }
+  .claim { background: var(--quote); border-left: 3px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 12px 0; }
+  .claim .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  h4 { margin: 12px 0 2px; font-size: 14px; }
+  ul.why { list-style: none; padding-left: 0; }
+  ul.why li { padding-left: 22px; position: relative; }
+  ul.why li::before { position: absolute; left: 0; font-weight: 700; }
+  ul.good li::before { content: "✔"; color: var(--good); }
+  ul.bad li::before { content: "✘"; color: var(--bad); }
+  .meta { color: var(--muted); font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .flag { color: var(--E); font-weight: 600; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--accent); }
+  ul { padding-left: 20px; margin: 6px 0; }
+  li { margin: 3px 0; }
+  .ev { color: var(--muted); font-size: 13px; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; overflow: hidden; max-width: 220px; }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  a { color: var(--accent); }
+  .legend { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>PubMed Appraiser</h1>
+  <p class="sub">Paste a PubMed link (or search) to see whether a study has enough evidence to back its own conclusion — and why. It checks the study design, the safeguards reported, whether the numbers add up, and whether the claim goes further than the design allows.</p>
+
+  <form id="f">
+    <select id="mode" title="Auto-detects links; choose explicitly if needed">
+      <option value="auto">Auto</option>
+      <option value="search">Search</option>
+      <option value="refs">Link / PMID</option>
+    </select>
+    <input id="q" type="text" placeholder="Paste a PubMed / PMC / DOI link — or type a search" required>
+    <select id="limit" title="Number of results"><option>5</option><option selected>10</option><option>20</option></select>
+    <button type="submit">Appraise</button>
+  </form>
+  <label class="opt"><input type="checkbox" id="ft" checked> Use PMC open-access full text when available (slower, more accurate)</label>
+  <p class="legend">Verdicts: Supported · Mostly supported · Weakly supported · Not supported · Unreliable (retracted or numbers don't add up)</p>
+  <div id="status"></div>
+  <div id="out"></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nice = (s) => esc(String(s).replaceAll("_", " "));
+
+// Every whitespace/comma-separated token is a link, DOI, PMCID or PMID → treat as references.
+const REF_TOKEN = /^(?:https?:\/\/\S+|(?:doi:)?10\.\d{4,9}\/\S+|PMC\d+|(?:PMID:?)?\d{1,9})$/i;
+const looksLikeRefs = (q) => {
+  const toks = q.replace(/PMID:\s+/gi, "PMID:").split(/[\s,;]+/).filter(Boolean);
+  return toks.length > 0 && toks.every((t) => REF_TOKEN.test(t));
+};
+const isRefMode = () => $("mode").value === "refs" || ($("mode").value === "auto" && looksLikeRefs($("q").value.trim()));
+
+function syncLimit() { $("limit").style.display = isRefMode() ? "none" : ""; }
+$("mode").addEventListener("change", syncLimit);
+$("q").addEventListener("input", syncLimit);
+// Pasting several links on separate lines into a one-line box would glue them together.
+$("q").addEventListener("paste", (e) => {
+  const text = e.clipboardData?.getData("text");
+  if (!text || !/\n/.test(text)) return;
+  e.preventDefault();
+  const el = $("q");
+  const clean = text.trim().split(/\s*\n\s*/).join(" ");
+  el.setRangeText(clean, el.selectionStart, el.selectionEnd, "end");
+  syncLimit();
+});
+
+$("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  const ft = $("ft").checked;
+  const refs = isRefMode();
+  const url = refs
+    ? `/api/appraise?refs=${encodeURIComponent(q)}&full_text=${ft}`
+    : `/api/search?q=${encodeURIComponent(q)}&limit=${$("limit").value}&full_text=${ft}`;
+  $("status").textContent = (refs ? "Looking up the paper(s)" : "Searching PubMed") + " and appraising… (full text can take a little while)";
+  $("out").innerHTML = "";
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const body = await r.json();
+    const data = refs ? body.results : body;
+    const problems = refs ? body.problems : [];
+    $("status").textContent = (data.length ? `${data.length} paper(s) appraised.` : "No papers found.")
+      + (problems.length ? " ⚠ " + problems.join(" · ") : "");
+    $("out").innerHTML = data.map(card).join("");
+  } catch (err) {
+    $("status").textContent = "Error: " + err.message;
+  }
+});
+
+function facts(a) {
+  const out = [];
+  const e = a.results_check?.primary;
+  if (e) {
+    out.push(`<li>Main result (${esc(a.results_check.primary_reason)}): <b>${e.kind === "pvalue" || e.kind === "words" ? esc(e.text) : `${esc(e.measure || "estimate")} ${e.estimate} (95% CI ${e.ci_low} to ${e.ci_high})`}</b> — ${e.significant ? "statistically significant" : "not statistically significant"}</li>`);
+  }
+  for (const r of a.registry_checks || []) {
+    if (r.record) out.push(`<li>Registry: <a href="${esc(r.record.url)}" target="_blank" rel="noopener">${esc(r.trial_id)}</a> — ${esc(r.record.title)}</li>`);
+  }
+  return out.length ? `<h4>Checked against</h4><ul class="ev" style="padding-left:18px">${out.join("")}</ul>` : "";
+}
+
+function card(a) {
+  const p = a.paper, v = a.verdict, c = a.claim;
+  const CLAIM = { effect: "Claims an effect", no_effect: "Claims no effect", association: "Claims a link", descriptive: "Describes / summarises" };
+  const li = (xs) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
+  const chips = [
+    nice(a.design.design),
+    a.sample_size ? `n ≈ ${a.sample_size.toLocaleString()}` : null,
+    `safeguards ${Math.round(a.quality_score)}/100`,
+    a.text_basis === "full_text" ? "full text read" : "abstract only",
+  ].filter(Boolean).map((x) => `<span class="chip">${x}</span>`).join("");
+  const evidence = a.signals.filter((s) => s.present && s.evidence)
+    .map((s) => `<li>${esc(s.label)}<div class="ev">“${esc(s.evidence)}”</div></li>`).join("");
+  const llm = a.llm_judgements.map((j) => `<li><b>${esc(j.domain)}</b>: ${nice(j.judgement)} — ${esc(j.rationale)}${j.quote ? `<div class="ev">“${esc(j.quote)}”${j.quote_verified ? "" : " (not found in text)"}</div>` : ""}</li>`).join("");
+  const notes = [...v.notes, ...a.warnings];
+
+  return `<div class="card">
+    <div class="verdict" style="background: var(--${esc(v.key)})"><b>${esc(v.label)}</b><span>${esc(v.summary)}</span></div>
+    <div class="body">
+      <p class="title">${esc(p.title)}</p>
+      <div class="meta">${esc(p.journal)} ${esc(p.year ?? "")} · <a href="https://pubmed.ncbi.nlm.nih.gov/${esc(p.pmid)}/" target="_blank" rel="noopener">PMID ${esc(p.pmid)}</a></div>
+      ${c.text ? `<div class="claim"><div class="k">What the authors conclude · ${esc(CLAIM[c.kind])}</div>${esc(c.text)}</div>` : ""}
+      ${facts(a)}
+      ${v.strengths.length ? `<h4>Why it holds up</h4><ul class="why good">${li(v.strengths)}</ul>` : ""}
+      ${v.concerns.length ? `<h4>Why to be careful</h4><ul class="why bad">${li(v.concerns)}</ul>` : ""}
+      <div class="chips">${chips}</div>
+      ${evidence ? `<details><summary>Evidence quoted from the paper</summary><ul>${evidence}</ul></details>` : ""}
+      ${llm ? `<details><summary>Local AI risk-of-bias review</summary><ul>${llm}</ul></details>` : ""}
+      ${notes.length ? `<details><summary>Notes</summary><ul>${li(notes)}</ul></details>` : ""}
+    </div>
+  </div>`;
+}
+</script>
+</body>
+</html>
