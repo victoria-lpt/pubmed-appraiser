@@ -114,6 +114,7 @@ $("f").addEventListener("submit", async (e) => {
     : `/api/search?q=${encodeURIComponent(q)}&limit=${$("limit").value}&full_text=${ft}`;
   $("status").textContent = (refs ? "Looking up the paper(s)" : "Searching PubMed") + " and appraising… (full text can take a little while)";
   $("out").innerHTML = "";
+  try { history.replaceState(null, "", "?q=" + encodeURIComponent(q)); } catch (_) {}
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
@@ -171,6 +172,15 @@ function card(a) {
     </div>
   </div>`;
 }
+
+// Shareable links: /?q=<PubMed link, PMID or search words> runs the check on load.
+(() => {
+  const q = new URLSearchParams(location.search).get("q");
+  if (!q) return;
+  $("q").value = q;
+  syncLimit();
+  $("f").requestSubmit();
+})();
 </script>
 </body>
 </html>
