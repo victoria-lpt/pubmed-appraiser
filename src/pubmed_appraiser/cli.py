@@ -107,6 +107,32 @@ def train_roles(
     typer.echo("Model saved to models/sentence_roles.joblib")
 
 
+@app.command("train-bias")
+def train_bias(
+    data: Path = typer.Option(Path("data/robbr"), help="Folder with the RoBBR Main_task_Cochrane_*.json files"),
+) -> None:
+    """Measure the safeguard rules against Cochrane reviewers and train per-domain risk-of-bias models (RoBBR)."""
+    from .ml.bias_model import cross_validate_and_train, load_robbr
+
+    files = sorted(data.glob("Main_task_Cochrane_*.json"))
+    if not files:
+        raise typer.BadParameter(f"No Main_task_Cochrane_*.json in {data} (see README: Bias model)")
+    rows = [r for f in files for r in load_robbr(f)]
+    rep = cross_validate_and_train(rows)
+    typer.echo(f"{rep['n_papers']} papers, {rep['n_judgements']} expert judgements, 5-fold cross-validation by paper\n")
+    typer.echo(f"{'domain':<26}{'rules':>7}{'model':>7}{'AUC':>6}  used")
+    for k, r in rep["domains"].items():
+        typer.echo(
+            f"{k:<26}{r['rules_balanced_accuracy']:>7.2f}{r['model_balanced_accuracy']:>7.2f}{r['model_auc']:>6.2f}  {r['used']}"
+        )
+    o = rep["overall_used_domains"]
+    typer.echo(
+        f"\nAgreement with Cochrane reviewers on the domains used: rules {o['rules_accuracy']:.1%} -> shipped "
+        f"{o['shipped_accuracy']:.1%} (balanced {o['rules_balanced_accuracy']:.2f} -> {o['shipped_balanced_accuracy']:.2f})"
+    )
+    typer.echo("Saved to models/bias_domains.joblib (local only: the RoBBR data is CC BY-NC 4.0)")
+
+
 @app.command("calibrate-outcomes")
 def calibrate_outcomes(
     trials: int = typer.Option(250, help="Real trials (paper + registry record) to calibrate on"),

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from .checks.signals import OBSERVATIONAL, REVIEW, TRIAL, family
 from .models import (
+    BiasDomain,
     CitationMetrics,
     Claim,
     DesignPrediction,
@@ -137,6 +138,7 @@ def verdict(
     text_basis: str,
     claim: Claim,
     checks: list[Finding] | None = None,
+    bias_domains: list[BiasDomain] | None = None,
 ) -> Verdict:
     strengths: list[str] = []
     concerns: list[str] = []
@@ -202,9 +204,24 @@ def verdict(
         {"strength": strengths, "concern": concerns, "note": notes}[chk.polarity].append(chk.text)
         level -= chk.downgrade
 
+    # --- Risk of bias per Cochrane domain (checks validated against Cochrane reviewers) ---
+    judged_signals: set[str] = set()
+    likely_biased = 0
+    for b in bias_domains or []:
+        judged_signals.add(b.key)
+        times = round(b.validated_accuracy * 10)
+        how = f"this check agrees with Cochrane reviewers about {times} times in 10"
+        if b.p_low >= 0.65:
+            strengths.append(f"{b.label}: likely low risk of bias ({b.p_low:.0%}; {how}).")
+        elif b.p_low <= 0.35:
+            likely_biased += 1
+            concerns.append(
+                f"{b.label}: possible high or unclear risk of bias ({b.p_low:.0%} chance of low risk; {how})."
+            )
+
     # --- Safeguards ---------------------------------------------------------
     present = [s for s in signals if s.present and s.weight > 0]
-    missing_key = [s for s in signals if not s.present and s.weight >= KEY_WEIGHT]
+    missing_key = [s for s in signals if not s.present and s.weight >= KEY_WEIGHT and s.key not in judged_signals]
     warnings = [s for s in signals if s.present and s.weight < 0]
     if present:
         top = sorted(present, key=lambda s: -s.weight)[:5]
@@ -223,6 +240,8 @@ def verdict(
             f"Several expected quality safeguards are {'not mentioned in the abstract' if abstract_only else 'missing or not reported'} "
             f"({score:.0f}/100)."
         )
+    if likely_biased >= 2 and score >= 60:
+        level -= 1  # the validated domain checks see problems the safeguard score missed
     if missing_key:
         concerns.append(
             ("Not mentioned in the abstract: " if abstract_only else "Not reported: ")

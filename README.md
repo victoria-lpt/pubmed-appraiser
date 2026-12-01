@@ -79,6 +79,7 @@ with verifiable facts. All models run locally; the same paper always gets the sa
 | Study type (TF-IDF + logistic regression) | 3,960 PubMed abstracts labelled by NLM indexers | 82% accuracy, 10 study types |
 | Sentence roles (TF-IDF + logistic regression + ordered Viterbi decoding) | 4,239 structured PubMed abstracts (NLM section labels), split by abstract | 93.5% sentence accuracy on 848 unseen abstracts |
 | Outcome matching (PubMedBERT-8M embeddings + Schwartz–Hearst acronym expansion) | Thresholds learned from 242 real trials: paper's primary outcome vs its own registration vs a random trial's | AUC 0.97; flags 1.2% of real pairs as switched (the old word-overlap rule: AUC 0.90, flagged 26%) |
+| Risk of bias per Cochrane domain (rules or TF-IDF + logistic regression, chosen per domain) | 956 Cochrane reviewers' judgements on 202 trials (RoBBR benchmark), 5-fold cross-validation by paper | Agrees with Cochrane reviewers 70.1% of the time on the domains used (the rules alone: 65.1%) — see below |
 
 Retrain or recalibrate any time:
 
@@ -86,6 +87,7 @@ Retrain or recalibrate any time:
 uv run pubmed-appraiser train-design         # study-type classifier
 uv run pubmed-appraiser train-roles          # sentence-role model
 uv run pubmed-appraiser calibrate-outcomes   # outcome-matching thresholds
+uv run pubmed-appraiser train-bias           # risk-of-bias domains (needs the RoBBR data, see below)
 ```
 
 ### What each module does
@@ -103,6 +105,7 @@ uv run pubmed-appraiser calibrate-outcomes   # outcome-matching thresholds
 | Statistics | `scipy.stats` | Recomputes p-values from reported t, F, r, χ², z statistics (statcheck-style) and tests means for arithmetic possibility (GRIM) |
 | Safeguards | Python regex | Randomisation, allocation concealment, blinding, ITT, registration, power calculation, confounder adjustment, systematic search, risk-of-bias assessment, data availability, spin wording — with negation handling |
 | Local LLM (optional) | Ollama HTTP API | Checklist judgements; every quote is verified against the paper text |
+| Risk-of-bias domains | `scikit-learn`, RoBBR expert labels | For randomised trials: judges random sequence generation, allocation concealment and blinding, using whichever of the rules or the trained model agreed better with Cochrane reviewers; shows a judgement only when it is confident, with how often that check agrees with the experts |
 | Calibration (optional) | `scikit-learn` gradient boosting + isotonic | Learns from expert risk-of-bias labels and reports cross-validated AUC |
 | Verdict | Pydantic | GRADE logic: design sets the starting point *for the kind of claim made*, then downgrades for spin, registry red flags, missing safeguards, small samples and statistical errors |
 
@@ -142,6 +145,33 @@ PUBMED_APPRAISER_LLM=ollama uv run pubmed-appraiser appraise 31043513
 ```
 
 `OLLAMA_MODEL` and `OLLAMA_HOST` override the defaults.
+
+### How well it agrees with Cochrane reviewers
+
+The [RoBBR benchmark](https://github.com/RoBBR-Benchmark/RoBBR) pairs 202 trial reports with the
+risk-of-bias judgements Cochrane reviewers made about them (low, high or unclear risk in each
+domain). `train-bias` measures the safeguard rules against those 956 judgements, trains one model per
+domain, and keeps whichever agrees better with the experts — or neither, when both are close to chance.
+All numbers are 5-fold cross-validated with papers kept apart, so every paper is judged by a model
+that never saw it.
+
+| Cochrane domain | Rules | Trained model | Model AUC | Used |
+|---|---|---|---|---|
+| Random sequence generation | **0.76** | 0.73 | 0.85 | rules |
+| Allocation concealment | 0.65 | **0.69** | 0.79 | model |
+| Blinding | 0.59 | **0.68** | 0.72 | model |
+| Incomplete outcome data | 0.53 | 0.54 | 0.63 | neither (too close to chance) |
+| Selective reporting | 0.57 | 0.50 | 0.52 | neither — the registry check covers this |
+
+Balanced accuracy (0.50 = chance). On the three domains used, agreement with Cochrane reviewers rises
+from **65.1% (rules) to 70.1%**. Each judgement in a report says how often that check agrees with the
+experts, and only confident ones (below 35% or above 65% chance of low risk) are shown.
+
+To reproduce, download `Main_task_Cochrane_train.json` and `Main_task_Cochrane_test.json` from
+[huggingface.co/datasets/RoBBR-Benchmark/RoBBR](https://huggingface.co/datasets/RoBBR-Benchmark/RoBBR)
+into `data/robbr/`, then run `uv run pubmed-appraiser train-bias`. The RoBBR data is licensed
+**CC BY-NC 4.0 (non-commercial)**, so neither the data nor the model trained on it is included in this
+repository; without it the tool falls back to the rules.
 
 ### Calibrating against expert ratings
 
@@ -298,3 +328,5 @@ uv run pytest -m network      # live PubMed tests
 - Mendelian randomisation studies are treated as plain observational ones.
 - GRIM only applies to integer-valued data; a GRIM flag means "check this", not misconduct.
 - The design classifier is trained on weak labels from PubMed indexing.
+- The risk-of-bias models learned from only 202 trials; incomplete outcome data and selective
+  reporting could not be judged reliably from text and are left to other checks.

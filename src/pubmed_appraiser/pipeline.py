@@ -12,6 +12,7 @@ from .claims import find_claim
 from .llm import get_provider
 from .llm.appraise import appraise_with_llm
 from .llm.base import LLMProvider
+from .ml.bias_model import predict as predict_bias
 from .ml.calibrate import predict_low_risk
 from .ml.design import EVIDENCE_LEVEL, classify
 from .models import Appraisal, CitationMetrics, IntegrityReport, Paper
@@ -80,9 +81,22 @@ def appraise_paper(
     for rc in registry_checks:
         if rc.error:
             warnings.append(f"{rc.trial_id}: {rc.error}")
+    bias_domains = predict_bias(paper.text, design.design) or []
     hard = results_check.findings + [f for rc in registry_checks for f in rc.findings]
     v = verdict(
-        paper, design, level, score, signals, sample_size, integrity, citations, judgements, text_basis, claim, hard
+        paper,
+        design,
+        level,
+        score,
+        signals,
+        sample_size,
+        integrity,
+        citations,
+        judgements,
+        text_basis,
+        claim,
+        hard,
+        bias_domains,
     )
     appraisal = Appraisal(
         paper=paper,
@@ -98,6 +112,7 @@ def appraise_paper(
         verdict=v,
         results_check=results_check,
         registry_checks=registry_checks,
+        bias_domains=bias_domains,
         text_basis=text_basis,
         warnings=warnings,
     )
