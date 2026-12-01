@@ -147,6 +147,26 @@ def eval_registry(
     typer.echo(json.dumps(evaluate(collect(data, cache)), indent=2))
 
 
+@app.command("eval-switching")
+def eval_switching(
+    data: Path = typer.Option(
+        Path("data/switching/hidden_outcome_changes.tsv"), help="HiddenOutcomeChanges registry-vs-publication TSV"
+    ),
+) -> None:
+    """Validate outcome-switching detection on expert-labelled trials (HiddenOutcomeChanges)."""
+    from .ml.switch_eval import evaluate
+
+    typer.echo(json.dumps(evaluate(data), indent=2))
+
+
+@app.command("eval-verdict")
+def eval_verdict(data: Path = typer.Option(Path("data/robbr"))) -> None:
+    """Compare the final verdict with Cochrane reviewers' overall risk-of-bias rating (RoBBR)."""
+    from .ml.verdict_eval import evaluate
+
+    typer.echo(json.dumps(evaluate(data), indent=2))
+
+
 @app.command("calibrate-outcomes")
 def calibrate_outcomes(
     trials: int = typer.Option(250, help="Real trials (paper + registry record) to calibrate on"),

@@ -174,3 +174,34 @@ def test_claim_classification():
 def test_review_titled_systematic_is_not_narrative():
     p = Paper(pmid="5", title="Coffee and obesity: a systematic review", publication_types=["Review"])
     assert classify(p).design is StudyDesign.SYSTEMATIC_REVIEW
+
+
+def test_pmc_tables_become_readable_effect_sentences():
+    from pubmed_appraiser.checks.effects import extract_effects
+
+    xml = (
+        "<article><body><table-wrap><label>Table 2</label><caption><p>Outcomes</p></caption><table>"
+        "<thead><tr><th>Outcome</th><th>Drug</th><th>Placebo</th><th>HR</th></tr>"
+        "<tr><th></th><th></th><th></th><th>(95% CI)</th></tr></thead><tbody>"
+        "<tr><td>All-cause mortality</td><td>20</td><td>35</td><td>0.56 (0.32–0.97)</td></tr>"
+        "<tr><td>Hospitalisation</td><td>40</td><td>44</td><td>0.91 [0.60, 1.38]</td></tr>"
+        "</tbody></table></table-wrap></body></article>"
+    )
+    body = parse_pmc_body(xml)
+    assert "All-cause mortality (Table 2): HR (95% CI): 0.56 (0.32–0.97)." in body
+    fx = extract_effects(body, "full_text")
+    assert [(e.estimate, e.significant) for e in fx] == [(0.56, True), (0.91, False)]
+    assert fx[0].sentence.startswith("All-cause mortality")
+
+
+def test_tables_with_split_ci_and_p_value_columns():
+    xml = (
+        "<article><body><table-wrap><label>Table 3</label><caption><p>Outcomes</p></caption><table>"
+        "<thead><tr><th>Outcome</th><th>Drug</th><th>Placebo</th><th>OR</th><th>95% CI</th><th>P value</th></tr>"
+        "</thead><tbody>"
+        "<tr><td>Disease relapse</td><td>12</td><td>25</td><td>0.45</td><td>0.21 to 0.97</td><td>0.04</td></tr>"
+        "</tbody></table></table-wrap></body></article>"
+    )
+    body = parse_pmc_body(xml)
+    assert "Disease relapse (Table 3): OR (95% CI): 0.45 (0.21 to 0.97)." in body
+    assert "Disease relapse (Table 3): p = 0.04." in body

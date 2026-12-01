@@ -34,7 +34,7 @@ DEFAULT_THRESHOLDS = {"match": 0.45, "switch": 0.15, "method": "default"}
 @dataclass
 class OutcomeMatch:
     similarity: float
-    verdict: str  # "match" | "partial" | "switch"
+    verdict: str  # "match" | "partial"
     method: str  # "embedding" | "word overlap"
     registered: str
     reported: str
@@ -82,8 +82,20 @@ def compare(registered_outcomes: list[str], reported: str, context: str = "") ->
     scored = [(score(r, reported, context), r) for r in registered_outcomes]
     (sim, method), reg = max(scored, key=lambda t: t[0][0])
     th = thresholds() if method == "embedding" else {"match": 0.5, "switch": 0.25}
-    verdict = "match" if sim >= th["match"] else "switch" if sim < th["switch"] else "partial"
+    verdict = "match" if sim >= th["match"] else "partial"  # a low score alone did not identify real switches
     return OutcomeMatch(similarity=sim, verdict=verdict, method=method, registered=reg, reported=reported)
+
+
+PROMOTION_MARGIN = 0.05  # chosen on 201 expert-labelled trials (HiddenOutcomeChanges)
+
+
+def secondary_promoted(primaries: list[str], secondaries: list[str], reported: str, context: str = "") -> str | None:
+    """The registered secondary outcome the reported primary resembles more than any registered primary, if any."""
+    if not primaries or not secondaries or not reported:
+        return None
+    best_p = max(score(p, reported, context)[0] for p in primaries)
+    best_s, sec = max(((score(x, reported, context)[0], x) for x in secondaries), key=lambda t: t[0])
+    return sec if best_s > best_p + PROMOTION_MARGIN else None
 
 
 # --- calibration ---------------------------------------------------------------

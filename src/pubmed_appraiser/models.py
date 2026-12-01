@@ -148,6 +148,7 @@ class RegistryRecord(BaseModel):
     why_stopped: str | None = None
     has_results: bool | None = None
     primary_outcomes: list[str] = Field(default_factory=list)
+    secondary_outcomes: list[str] = Field(default_factory=list)
 
 
 class RegistryCheck(BaseModel):

@@ -65,7 +65,10 @@ RECORD = {
             "designInfo": {"allocation": "RANDOMIZED", "maskingInfo": {"masking": "NONE"}},
             "enrollmentInfo": {"count": 500, "type": "ACTUAL"},
         },
-        "outcomesModule": {"primaryOutcomes": [{"measure": "All-cause mortality at 12 months"}]},
+        "outcomesModule": {
+            "primaryOutcomes": [{"measure": "All-cause mortality at 12 months"}],
+            "secondaryOutcomes": [{"measure": "Pain intensity on a visual analogue scale at 6 weeks"}],
+        },
     },
     "hasResults": False,
 }

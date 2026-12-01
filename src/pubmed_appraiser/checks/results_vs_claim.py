@@ -62,7 +62,7 @@ def check_results(paper: Paper, claim: Claim) -> ResultsCheck:
     abstract_fx = extract_effects(paper.abstract, "abstract")
     body_fx = extract_effects(paper.full_text, "full_text") if paper.full_text else []
     stated = stated_primary_outcome(paper.abstract) or stated_primary_outcome(paper.full_text or "")
-    primary, reason = find_primary(abstract_fx, body_fx, paper.abstract, stated)
+    primary, reason = find_primary(abstract_fx, body_fx, paper.abstract, stated, paper.full_text or "")
     known = [e for e in abstract_fx + body_fx if e.significant is not None]
     rc = ResultsCheck(
         primary=primary,
