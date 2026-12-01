@@ -64,6 +64,7 @@ def _word_overlap(a: str, b: str) -> float:
     return len(wa & wb) / len(wa) if wa else 1.0
 
 
+@lru_cache(maxsize=8192)
 def score(registered: str, reported: str, context: str = "") -> tuple[float, str]:
     abbr = embeddings.find_abbreviations(context) if context else {}
     reg = embeddings.expand_abbreviations(registered, abbr)

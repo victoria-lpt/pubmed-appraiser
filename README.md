@@ -51,7 +51,7 @@ flowchart TD
     subgraph CHECK["2 · Check the claim against facts"]
         direction LR
         CLAIM["<b>Claim type</b><br/>effect / link /<br/>no effect"]:::rule
-        RESULTS["<b>Results vs claim</b><br/>effect sizes, 95% CI,<br/>p-values"]:::rule
+        RESULTS["<b>Results vs claim</b><br/>effect sizes, 95% CI,<br/>p-values, direction"]:::rule
         REG["<b>Registry</b><br/>registered vs<br/>published"]:::rule
         STATS["<b>Statistics</b><br/>SciPy p-value<br/>recompute, GRIM"]:::rule
         SAFE["<b>Safeguards</b><br/>28 rules with<br/>quoted evidence"]:::rule
@@ -98,6 +98,7 @@ uv run pubmed-appraiser calibrate-outcomes   # outcome-matching thresholds
 | Meaning matching | `model2vec` with `NeuML/pubmedbert-base-embeddings-8M` | Expands acronyms using the paper's own definitions, then compares outcome descriptions by meaning — e.g. “PUQE score” vs “nausea and vomiting” |
 | Claim type | Python regex | Classifies the authors' main claim as effect, link, no effect or descriptive, noting cautious wording |
 | Results vs claim | regex + arithmetic + models above | Extracts effect sizes with 95% CIs, p-values or significance statements; picks the result closest in meaning to the stated primary outcome; flags conclusions that go beyond it (spin), contradict it, or omit the primary outcome |
+| Direction of effect | regex + meaning matching | Splits the conclusion into claims (“may increase central obesity”, “unlikely to affect metabolic syndrome”), pairs each with the result *for the same outcome*, and checks that a claimed rise or fall matches the ratio's side of 1 — reading survival hazard ratios as the risk of death. Results about a different outcome are not counted as support |
 | Registry | ClinicalTrials.gov API v2 + meaning matching | Late registration, primary-outcome switching, blinding/randomisation mismatches, under-recruitment, early termination, unposted results |
 | Statistics | `scipy.stats` | Recomputes p-values from reported t, F, r, χ², z statistics (statcheck-style) and tests means for arithmetic possibility (GRIM) |
 | Safeguards | Python regex | Randomisation, allocation concealment, blinding, ITT, registration, power calculation, confounder adjustment, systematic search, risk-of-bias assessment, data availability, spin wording — with negation handling |
@@ -290,7 +291,10 @@ uv run pytest -m network      # live PubMed tests
 - The small static embedding model misses some medical synonyms (e.g. “emesis” = vomiting);
   acronym expansion from the paper's own text covers the most common case.
 - Registry checks compare the *current* registry record; earlier edits to it are not seen.
-- The direction of an effect is not checked yet (a claimed increase backed by a ratio below 1
-  is not flagged), and Mendelian randomisation studies are treated as plain observational ones.
+- Direction checks only cover ratios (HR, OR, RR) and firm claims; “may”/“should” statements and
+  mean differences (whose sign depends on which group is subtracted) are reported as notes at most.
+  On 45 recent papers it raised no false contradictions after tuning, but true contradictions are rare,
+  so its hit rate on real ones is not yet measured.
+- Mendelian randomisation studies are treated as plain observational ones.
 - GRIM only applies to integer-valued data; a GRIM flag means "check this", not misconduct.
 - The design classifier is trained on weak labels from PubMed indexing.
