@@ -15,6 +15,8 @@ Verdicts:
 
 from __future__ import annotations
 
+import re
+
 from .checks.signals import OBSERVATIONAL, REVIEW, TRIAL, family
 from .models import (
     BiasDomain,
@@ -43,6 +45,11 @@ VERDICTS = {
         "The evidence is limited — treat the conclusion as tentative, not established.",
     ),
     1: ("not_supported", "Not supported", "This study on its own is not enough evidence for its conclusion."),
+    -1: (
+        "no_results",
+        "No results yet",
+        "This is a study protocol or design paper: it describes a plan, so there are no results to back a conclusion.",
+    ),
     0: (
         "unreliable",
         "Unreliable",
@@ -93,6 +100,28 @@ DESIGN_PLAIN = {
 
 # Safeguards whose absence is worth calling out explicitly (weight >= this).
 KEY_WEIGHT = 8
+
+
+_PROTOCOL_TITLE = re.compile(
+    r"\b(?:study|trial|review) protocol\b|\bprotocol for\b|\bprotocol of\b|:\s*(?:a |the )?protocol\b|"
+    r"rationale and design|design and rationale|statistical analysis plan",
+    re.IGNORECASE,
+)
+
+
+def is_protocol(paper: Paper) -> bool:
+    """Protocols and design papers describe a plan; they have no results to judge."""
+    if "Clinical Trial Protocol" in paper.publication_types:
+        return True
+    if _PROTOCOL_TITLE.search(paper.title):
+        return True
+    # BMJ Open-style protocol abstracts: "Methods and analysis" + "Ethics and dissemination", no "Results".
+    abstract = paper.abstract
+    return bool(
+        re.search(r"^METHODS AND ANALYSIS\s*:", abstract, re.M | re.I)
+        and re.search(r"^ETHICS AND DISSEMINATION\s*:", abstract, re.M | re.I)
+        and not re.search(r"^RESULTS?\s*:", abstract, re.M | re.I)
+    )
 
 
 def quality_score(signals: list[Signal]) -> float:
@@ -153,6 +182,10 @@ def verdict(
     if paper.retracted:
         concerns.append("The paper has been retracted by the journal.")
         return make(0)
+
+    if is_protocol(paper):
+        notes.append("Check the registry or later publications for the trial's results.")
+        return make(-1)
 
     d = design.design
     fam = family(d)

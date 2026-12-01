@@ -184,9 +184,9 @@ class Claim(BaseModel):
 class Verdict(BaseModel):
     """Is there enough evidence in this study to back the authors' conclusion?"""
 
-    key: str  # "supported" | "mostly_supported" | "weakly_supported" | "not_supported" | "unreliable"
+    key: str  # "supported" | "mostly_supported" | "weakly_supported" | "not_supported" | "unreliable" | "no_results"
     label: str  # e.g. "Mostly supported"
-    rank: int  # 4 = supported … 1 = not supported, 0 = unreliable (for sorting)
+    rank: int  # 4 = supported … 1 = not supported, 0 = unreliable, -1 = no results yet (for sorting)
     summary: str  # one plain-language sentence
     strengths: list[str] = Field(default_factory=list)
     concerns: list[str] = Field(default_factory=list)

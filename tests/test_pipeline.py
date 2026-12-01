@@ -205,3 +205,15 @@ def test_tables_with_split_ci_and_p_value_columns():
     body = parse_pmc_body(xml)
     assert "Disease relapse (Table 3): OR (95% CI): 0.45 (0.21 to 0.97)." in body
     assert "Disease relapse (Table 3): p = 0.04." in body
+
+
+def test_protocols_get_no_results_verdict():
+    p = Paper(
+        pmid="7",
+        title="Aspirin for acute pneumonia in the elderly: protocol of a multicentre randomised trial",
+        abstract="INTRODUCTION: Pneumonia is common.\nMETHODS AND ANALYSIS: We will randomise 1000 patients.\n"
+        "ETHICS AND DISSEMINATION: Approved.",
+        publication_types=["Randomized Controlled Trial"],
+    )
+    a = appraise_paper(p, llm=NoLLM(), registry=False)
+    assert a.verdict.key == "no_results" and a.verdict.label == "No results yet"

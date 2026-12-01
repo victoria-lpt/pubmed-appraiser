@@ -1,0 +1,14 @@
+.pa-panel { margin: 12px 0 18px; border: 1px solid #d9dfe3; border-radius: 10px; overflow: hidden;
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #1d1d1f; }
+.pa-head { color: #fff; padding: 10px 14px; }
+.pa-head strong { font-size: 16px; }
+.pa-sub { font-weight: 600; margin: 10px 14px 2px; }
+.pa-panel ul { margin: 0 14px 4px; padding-left: 18px; }
+.pa-good li::marker { content: "✔ "; color: #1f8a4c; }
+.pa-bad li::marker { content: "✘ "; color: #c2410c; }
+.pa-more { display: inline-block; margin: 8px 14px 12px; font-weight: 600; }
+.pa-loading, .pa-error { padding: 10px 14px; color: #555; }
+.pa-error { color: #b3261e; }
+.pa-chip { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; color: #fff;
+  font: 600 11px/1.6 system-ui, sans-serif; vertical-align: middle; white-space: nowrap; }
+.pa-pending, .pa-none { background: #8a8f94; }
