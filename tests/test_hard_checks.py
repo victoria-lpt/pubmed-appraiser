@@ -106,3 +106,10 @@ def test_labelled_pvalues_and_missing_primary():
     )
     rc = check_results(p, find_claim(p.abstract))
     assert any("could not find it" in f.text for f in rc.findings)
+
+
+def test_late_registration_is_shown_but_not_scored():
+    rec = parse_record("NCT00000001", RECORD)
+    paper = Paper(pmid="1", title="A trial", abstract="Primary outcome was all-cause mortality at 12 months.")
+    late = [f for f in check_registry(paper, rec, None, None, []) if f.text.startswith("Registered late")]
+    assert late and late[0].polarity == "concern" and late[0].downgrade == 0

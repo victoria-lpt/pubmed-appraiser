@@ -145,7 +145,9 @@ def check_registry(
                     f"{record.first_submitted} (~{late_days // 30} months later), so the outcomes could have been "
                     "chosen after data were already coming in.",
                     polarity="concern",
-                    downgrade=1 if late_days > 365 else 0,
+                    # Shown, but not scored: Cochrane reviewers did not rate late-registered trials as
+                    # more biased (72% low risk vs 78%; RoBBR, see README), so it doesn't lower the verdict.
+                    downgrade=0,
                     source=src,
                 )
             )

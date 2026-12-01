@@ -133,6 +133,20 @@ def train_bias(
     typer.echo("Saved to models/bias_domains.joblib (local only: the RoBBR data is CC BY-NC 4.0)")
 
 
+@app.command("eval-registry")
+def eval_registry(
+    data: Path = typer.Option(Path("data/robbr"), help="Folder with the RoBBR Main_task_Cochrane_*.json files"),
+    refresh: bool = typer.Option(False, help="Re-fetch PubMed and ClinicalTrials.gov records"),
+) -> None:
+    """Compare the registry check with Cochrane reviewers' selective-reporting judgements (RoBBR)."""
+    from .ml.registry_eval import collect, evaluate
+
+    cache = data / "registry_eval.jsonl"
+    if refresh and cache.exists():
+        cache.unlink()
+    typer.echo(json.dumps(evaluate(collect(data, cache)), indent=2))
+
+
 @app.command("calibrate-outcomes")
 def calibrate_outcomes(
     trials: int = typer.Option(250, help="Real trials (paper + registry record) to calibrate on"),

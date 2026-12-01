@@ -167,6 +167,17 @@ Balanced accuracy (0.50 = chance). On the three domains used, agreement with Coc
 from **65.1% (rules) to 70.1%**. Each judgement in a report says how often that check agrees with the
 experts, and only confident ones (below 35% or above 65% chance of low risk) are shown.
 
+**Selective reporting and the registry check.** Because text could not judge this domain, we also
+compared the registry check with Cochrane's selective-reporting ratings for the 189 RoBBR trials that
+have one (`uv run pubmed-appraiser eval-registry`). 63 had a ClinicalTrials.gov record. None of the
+registry signals clearly predicted the reviewers' rating: trials with a record were rated low risk as
+often as those without (78% vs 77%), and 72% of late-registered trials were still rated low risk. A
+clean record — registered on time with a matching primary outcome — leaned towards low risk (88% vs
+75%, 34 trials, p = 0.11), suggestive but not significant. Cochrane reviewers in these reviews mostly
+judged selective reporting from the paper itself, so the registry check measures something related but
+different: whether the plan was public before the results existed. Late registration is therefore
+shown as a concern in every report but no longer lowers the verdict.
+
 To reproduce, download `Main_task_Cochrane_train.json` and `Main_task_Cochrane_test.json` from
 [huggingface.co/datasets/RoBBR-Benchmark/RoBBR](https://huggingface.co/datasets/RoBBR-Benchmark/RoBBR)
 into `data/robbr/`, then run `uv run pubmed-appraiser train-bias`. The RoBBR data is licensed
@@ -246,10 +257,11 @@ uv run pubmed-appraiser appraise https://pubmed.ncbi.nlm.nih.gov/36078602/
 
 The abstract has no section headings; its conclusion and results were found by the
 sentence-role model. The registry check finds the trial was registered five years after it
-started, and that the registry records it as open label although the paper describes blinding.
+started (shown, but not scored — see the registry evaluation), and that the registry records it as
+open label although the paper describes blinding.
 
-**🔴 Verdict: Not supported**
-This study on its own is not enough evidence for its conclusion.
+**🟠 Verdict: Weakly supported**
+The evidence is limited — treat the conclusion as tentative, not established.
 
 **What the authors conclude** (claims an effect (X changes Y)):
 > The P6 acupressure was efficacious in alleviating nausea and vomiting among hyperemesis gravidarum women. The trial was retrospectively registered on ClinicalTrials.gov (NCT05175079).
@@ -263,13 +275,15 @@ This study on its own is not enough evidence for its conclusion.
 - ✔ An effect claim (“efficacious”) is the kind of conclusion this design is built to test.
 - ✔ The conclusion is backed by the first reported result: p8hours= 0.001, which is statistically significant.
 - ✔ The paper's primary outcome matches the registered one (“Degree of nausea and vomiting”; similarity 0.30 by embedding).
+- ✔ Random sequence generation: likely low risk of bias (94%; this check agrees with Cochrane reviewers about 8 times in 10).
+- ✔ Allocation concealment: likely low risk of bias (67%; this check agrees with Cochrane reviewers about 7 times in 10).
 - ✔ Reports key safeguards: random allocation described; blinding / masking; prospective registration / protocol; method of random sequence generation stated; intention-to-treat analysis.
 
 **Why to be careful**
 - ✘ Registered late: the study started 2016-10-01 but was only registered on 2021-12-13 (~63 months later), so the outcomes could have been chosen after data were already coming in.
 - ✘ The paper describes blinding, but the registry records the trial as open label (no masking).
 - ✘ Several expected quality safeguards are missing or not reported (59/100).
-- ✘ Not reported: allocation concealment; sample size / power calculation.
+- ✘ Not reported: sample size / power calculation.
 
 _Safeguards reported: 59/100 · based on full text_
 
