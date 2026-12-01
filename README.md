@@ -1,5 +1,7 @@
 # pubmed-appraiser
 
+[![tests](https://github.com/victoria-lpt/pubmed-appraiser/actions/workflows/tests.yml/badge.svg)](https://github.com/victoria-lpt/pubmed-appraiser/actions/workflows/tests.yml)
+
 Paste a PubMed link and find out whether the study has **enough evidence to back its own
 conclusion** — and why.
 
@@ -79,7 +81,7 @@ with verifiable facts. All models run locally; the same paper always gets the sa
 | Study type (TF-IDF + logistic regression) | 3,960 PubMed abstracts labelled by NLM indexers | 82% accuracy, 10 study types |
 | Sentence roles (TF-IDF + logistic regression + ordered Viterbi decoding) | 4,239 structured PubMed abstracts (NLM section labels), split by abstract | 93.5% sentence accuracy on 848 unseen abstracts |
 | Outcome matching (PubMedBERT-8M embeddings + Schwartz–Hearst acronym expansion) | Thresholds learned from 242 real trials: paper's primary outcome vs its own registration vs a random trial's | AUC 0.97; flags 1.2% of real pairs as switched (the old word-overlap rule: AUC 0.90, flagged 26%) |
-| Risk of bias per Cochrane domain (rules or TF-IDF + logistic regression, chosen per domain) | 956 Cochrane reviewers' judgements on 202 trials (RoBBR benchmark), 5-fold cross-validation by paper | Agrees with Cochrane reviewers 70.1% of the time on the domains used (the rules alone: 65.1%) — see below |
+| Risk of bias per Cochrane domain (rules or TF-IDF + logistic regression, chosen per domain) | 956 Cochrane judgements on 202 trials, plus 2,033 non-Cochrane judgements on 496 trials for training only (RoBBR) | Agrees with Cochrane reviewers 74.6% of the time on the domains used (the rules alone: 65.1%) — see below |
 
 Retrain or recalibrate any time:
 
@@ -113,10 +115,19 @@ uv run pubmed-appraiser train-bias           # risk-of-bias domains (needs the R
 
 ```bash
 uv sync --extra web
-uv run pubmed-appraiser train-design         # ~1 min
-uv run pubmed-appraiser train-roles          # ~1.5 min
-uv run pubmed-appraiser calibrate-outcomes   # ~1 min
+uv run pubmed-appraiser download-models      # pre-trained models from the GitHub release (checksum-verified)
 ```
+
+Or train them yourself (about 4 minutes in total):
+
+```bash
+uv run pubmed-appraiser train-design
+uv run pubmed-appraiser train-roles
+uv run pubmed-appraiser calibrate-outcomes
+```
+
+The risk-of-bias model is not published (its training data is non-commercial); build it with
+`train-bias` as described below, or the tool falls back to the safeguard rules.
 
 The first run downloads the 8M-parameter embedding model (~30 MB) from Hugging Face and
 caches it; after that everything runs offline. Set `PUBMED_APPRAISER_EMBEDDINGS=off` to
@@ -157,28 +168,20 @@ that never saw it.
 
 | Cochrane domain | Rules | Trained model | Model AUC | Used |
 |---|---|---|---|---|
-| Random sequence generation | **0.76** | 0.73 | 0.85 | rules |
-| Allocation concealment | 0.65 | **0.69** | 0.79 | model |
-| Blinding | 0.59 | **0.68** | 0.72 | model |
-| Incomplete outcome data | 0.53 | 0.54 | 0.63 | neither (too close to chance) |
-| Selective reporting | 0.57 | 0.50 | 0.52 | neither — the registry check covers this |
+| Random sequence generation | 0.76 | **0.76** | 0.86 | model |
+| Allocation concealment | 0.65 | **0.72** | 0.81 | model |
+| Blinding | 0.59 | **0.66** | 0.71 | model |
+| Incomplete outcome data | 0.53 | 0.52 | 0.61 | neither (too close to chance) |
+| Selective reporting | 0.57 | 0.49 | 0.57 | neither — the registry check covers this |
 
-Balanced accuracy (0.50 = chance). On the three domains used, agreement with Cochrane reviewers rises
-from **65.1% (rules) to 70.1%**. Each judgement in a report says how often that check agrees with the
-experts, and only confident ones (below 35% or above 65% chance of low risk) are shown.
+Balanced accuracy on the 202 Cochrane-rated trials (0.50 = chance). The models also train on RoBBR's
+496 non-Cochrane-reviewed trials (2,033 judgements), which are never used for testing. On the three
+domains used, agreement with Cochrane reviewers rises from **65.1% (rules) to 74.6%** (70.1% before the
+extra training papers). Each judgement in a report says how often that check agrees with the experts,
+and only confident ones (below 35% or above 65% chance of low risk) are shown.
 
-**Selective reporting and the registry check.** Because text could not judge this domain, we also
-compared the registry check with Cochrane's selective-reporting ratings for the 189 RoBBR trials that
-have one (`uv run pubmed-appraiser eval-registry`). 63 had a ClinicalTrials.gov record. None of the
-registry signals clearly predicted the reviewers' rating: trials with a record were rated low risk as
-often as those without (78% vs 77%), and 72% of late-registered trials were still rated low risk. A
-clean record — registered on time with a matching primary outcome — leaned towards low risk (88% vs
-75%, 34 trials, p = 0.11), suggestive but not significant. Cochrane reviewers in these reviews mostly
-judged selective reporting from the paper itself, so the registry check measures something related but
-different: whether the plan was public before the results existed. Late registration is therefore
-shown as a concern in every report but no longer lowers the verdict.
-
-To reproduce, download `Main_task_Cochrane_train.json` and `Main_task_Cochrane_test.json` from
+To reproduce, download `Main_task_Cochrane_train.json`, `Main_task_Cochrane_test.json` and
+`Main_task_Non_Cochrane_test.json` from
 [huggingface.co/datasets/RoBBR-Benchmark/RoBBR](https://huggingface.co/datasets/RoBBR-Benchmark/RoBBR)
 into `data/robbr/`, then run `uv run pubmed-appraiser train-bias`. The RoBBR data is licensed
 **CC BY-NC 4.0 (non-commercial)**, so neither the data nor the model trained on it is included in this
@@ -202,6 +205,24 @@ low-risk trials). That is expected in part: the verdict asks whether a study bac
 which also depends on claim wording and the paper's own numbers, while Cochrane's rating covers bias
 alone and calls a trial high risk if any single domain is (52% of these trials). The domain bias model
 did not move any verdict on this set.
+
+### Learning how to combine the checks
+
+`uv run pubmed-appraiser train-risk` turns every check on each of those 197 trials into numbers
+(safeguards, design, claim fit, main-result significance, registry flags, domain judgements) and learns
+how to combine them to predict Cochrane's overall rating, with repeated 5-fold cross-validation.
+
+| Predicting | Hand-set verdict | Logistic regression | Gradient boosting |
+|---|---|---|---|
+| Low risk overall (AUC) | 0.60 | **0.66 ± 0.04** | 0.65 ± 0.04 |
+| Not high risk (AUC) | 0.54 | 0.57 ± 0.03 | **0.59 ± 0.02** |
+
+A learned combination beats the hand-set rules, but only modestly, and with 34 low-risk trials the
+uncertainty is large (± about 0.04). The blinding judgement is the strongest single input. Because this
+predicts Cochrane's risk-of-bias rating rather than whether a study backs its conclusion, it does not
+replace the verdict: for randomised trials, reports add a separate line, "Estimated chance that Cochrane
+reviewers would rate this trial at low risk of bias", with its measured accuracy. Like the bias model it
+is trained on RoBBR (CC BY-NC 4.0) and stays local.
 
 ### Outcome switching vs expert-checked trials
 
@@ -369,6 +390,8 @@ uv run pytest -m network      # live PubMed tests
 - The small static embedding model misses some medical synonyms (e.g. “emesis” = vomiting);
   acronym expansion from the paper's own text covers the most common case.
 - Registry checks compare the *current* registry record; earlier edits to it are not seen.
+  ClinicalTrials.gov's public API has no version history, and the history behind its website blocks
+  automated access, so this cannot be added on a supported source.
 - Most trial tables report group means rather than effect sizes or a p-value column, so reading
   tables rarely changes the main result chosen (0 of 19 recent open-access trials in a spot check).
 - Direction checks only cover ratios (HR, OR, RR) and firm claims; “may”/“should” statements and

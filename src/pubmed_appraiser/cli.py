@@ -62,6 +62,15 @@ def search(
     _emit(results, as_json)
 
 
+@app.command("download-models")
+def download_models_cmd(overwrite: bool = typer.Option(False, help="Replace models that already exist")) -> None:
+    """Download the pre-trained study-type and sentence-role models and outcome thresholds (checksum-verified)."""
+    from .ml.release import RELEASE_TAG, download_models
+
+    got = download_models(overwrite=overwrite)
+    typer.echo(f"Downloaded {', '.join(got)} from release {RELEASE_TAG}" if got else "Models already present.")
+
+
 @app.command("train-design")
 def train_design(
     per_class: int = typer.Option(400, help="Abstracts to download per study-design class"),
@@ -110,6 +119,7 @@ def train_roles(
 @app.command("train-bias")
 def train_bias(
     data: Path = typer.Option(Path("data/robbr"), help="Folder with the RoBBR Main_task_Cochrane_*.json files"),
+    use_extra: bool = typer.Option(True, "--extra/--no-extra", help="Also train on Main_task_Non_Cochrane_test.json"),
 ) -> None:
     """Measure the safeguard rules against Cochrane reviewers and train per-domain risk-of-bias models (RoBBR)."""
     from .ml.bias_model import cross_validate_and_train, load_robbr
@@ -118,7 +128,14 @@ def train_bias(
     if not files:
         raise typer.BadParameter(f"No Main_task_Cochrane_*.json in {data} (see README: Bias model)")
     rows = [r for f in files for r in load_robbr(f)]
-    rep = cross_validate_and_train(rows)
+    extra_file = data / "Main_task_Non_Cochrane_test.json"
+    extra = load_robbr(extra_file) if use_extra and extra_file.exists() else []
+    rep = cross_validate_and_train(rows, extra_rows=extra)
+    if extra:
+        typer.echo(
+            f"Extra training data (never tested on): {rep['n_extra_training_papers']} papers, "
+            f"{rep['n_extra_training_judgements']} judgements from non-Cochrane reviews"
+        )
     typer.echo(f"{rep['n_papers']} papers, {rep['n_judgements']} expert judgements, 5-fold cross-validation by paper\n")
     typer.echo(f"{'domain':<26}{'rules':>7}{'model':>7}{'AUC':>6}  used")
     for k, r in rep["domains"].items():
@@ -165,6 +182,23 @@ def eval_verdict(data: Path = typer.Option(Path("data/robbr"))) -> None:
     from .ml.verdict_eval import evaluate
 
     typer.echo(json.dumps(evaluate(data), indent=2))
+
+
+@app.command("train-risk")
+def train_risk(data: Path = typer.Option(Path("data/robbr"))) -> None:
+    """Learn how to combine all checks into a Cochrane-style risk estimate; compare with the verdict (RoBBR)."""
+    from .ml.verdict_eval import appraise_all, learned_vs_rules, train_risk_model
+
+    apps, y = appraise_all(data)
+    res = learned_vs_rules(apps, y)
+    typer.echo(json.dumps(res, indent=2))
+    learner = max(("logistic", "boosting"), key=lambda k: res["low_risk"][f"{k}_auc_mean"])
+    auc = res["low_risk"][f"{learner}_auc_mean"]
+    if auc > res["low_risk"]["rules_verdict_auc"]:
+        train_risk_model(apps, y, auc, learner)
+        typer.echo(f"Saved models/risk_estimate.joblib (cross-validated AUC {auc:.2f}; local only, CC BY-NC data)")
+    else:
+        typer.echo("The learned combination did not beat the verdict; nothing saved.")
 
 
 @app.command("calibrate-outcomes")

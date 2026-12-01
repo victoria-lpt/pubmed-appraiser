@@ -185,7 +185,7 @@ def _words_primary(abstract: str, stated_primary: str | None = None) -> EffectEs
     ordered = [s for s in sentences if _PRIMARY.search(s)]
     if stated_primary:
         ranked = _rank_by_meaning(stated_primary, sentences)
-        ordered += [sentences[i] for i, sim in ranked if sim >= _match_threshold()]
+        ordered += [sentences[i] for i, sim in ranked or [] if sim >= _match_threshold()]
     ordered += sentences
     for sent in ordered:
         if _BASELINE.search(sent):
