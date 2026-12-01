@@ -74,6 +74,7 @@
   <label class="opt"><input type="checkbox" id="ft" checked> Use PMC open-access full text when available (slower, more accurate)</label>
   <p class="legend">Verdicts: Supported · Mostly supported · Weakly supported · Not supported · Unreliable (retracted or numbers don't add up)</p>
   <div id="status"></div>
+  <button type="button" id="csv" hidden style="margin-bottom:12px">Download CSV</button>
   <div id="out"></div>
 </main>
 
@@ -123,6 +124,8 @@ $("f").addEventListener("submit", async (e) => {
     const problems = refs ? body.problems : [];
     $("status").textContent = (data.length ? `${data.length} paper(s) appraised.` : "No papers found.")
       + (problems.length ? " ⚠ " + problems.join(" · ") : "");
+    lastResults = data;
+    $("csv").hidden = !data.length;
     $("out").innerHTML = data.map(card).join("");
   } catch (err) {
     $("status").textContent = "Error: " + err.message;
@@ -172,6 +175,28 @@ function card(a) {
     </div>
   </div>`;
 }
+
+// One spreadsheet row per paper (same columns as `pubmed-appraiser batch`).
+let lastResults = [];
+function csvCell(v) { const t = String(v ?? ""); return /[",\n]/.test(t) ? '"' + t.replaceAll('"', '""') + '"' : t; }
+$("csv").addEventListener("click", () => {
+  const cols = ["pmid", "title", "journal", "year", "study_type", "verdict", "claim_type", "conclusion",
+    "main_result", "main_result_significant", "why_it_holds_up", "why_to_be_careful", "pubmed_url"];
+  const rows = lastResults.map((a) => {
+    const e = a.results_check?.primary;
+    const main = !e ? "" : (e.kind === "pvalue" || e.kind === "words") ? e.text
+      : `${e.measure || "estimate"} ${e.estimate} (95% CI ${e.ci_low} to ${e.ci_high})`;
+    return [a.paper.pmid, a.paper.title, a.paper.journal, a.paper.year ?? "", a.design.design.replaceAll("_", " "),
+      a.verdict.label, a.claim.kind.replaceAll("_", " "), a.claim.text, main,
+      !e || e.significant == null ? "" : (e.significant ? "yes" : "no"),
+      a.verdict.strengths.join(" | "), a.verdict.concerns.join(" | "),
+      `https://pubmed.ncbi.nlm.nih.gov/${a.paper.pmid}/`].map(csvCell).join(",");
+  });
+  const blob = new Blob(["\ufeff" + [cols.join(","), ...rows].join("\n")], { type: "text/csv" });
+  const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "appraisals.csv" });
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
 
 // Shareable links: /?q=<PubMed link, PMID or search words> runs the check on load.
 (() => {

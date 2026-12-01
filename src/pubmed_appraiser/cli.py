@@ -40,6 +40,38 @@ def appraise(
 
 
 @app.command()
+def batch(
+    refs: list[str] = typer.Argument(None, help="PubMed / PMC / DOI links or IDs (or use --file)"),
+    file: Path = typer.Option(None, "--file", "-f", exists=True, help="Text or CSV file with one link or ID per line"),
+    out: Path = typer.Option(Path("appraisals.csv"), "--out", "-o", help="Where to write the CSV"),
+    no_full_text: bool = typer.Option(False, "--abstract-only"),
+) -> None:
+    """Appraise many papers at once and save one row per paper to a CSV (opens in Excel / Sheets)."""
+    import csv
+
+    from .pipeline import appraise_references
+    from .report import CSV_COLUMNS, to_csv_row
+
+    text = " ".join(refs or [])
+    if file:
+        text += "\n" + file.read_text(encoding="utf-8", errors="replace")
+    if not text.strip():
+        raise typer.BadParameter("Give links or IDs, or --file with one per line")
+    results, problems = appraise_references(text, full_text=not no_full_text, max_refs=500)
+    for p in problems:
+        typer.echo(f"⚠ {p}", err=True)
+    with out.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=CSV_COLUMNS)
+        w.writeheader()
+        for a in results:
+            w.writerow(to_csv_row(a))
+    counts: dict[str, int] = {}
+    for a in results:
+        counts[a.verdict.label] = counts.get(a.verdict.label, 0) + 1
+    typer.echo(f"Wrote {len(results)} papers to {out}: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
+
+
+@app.command()
 def search(
     query: str = typer.Argument(..., help='PubMed query, e.g. "vitamin D depression"'),
     limit: int = typer.Option(10, "--limit", "-n", min=1, max=200),
