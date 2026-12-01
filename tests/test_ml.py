@@ -50,3 +50,42 @@ def test_outcome_match_understands_acronyms_and_synonyms():
     )
     assert compare(["All-cause mortality at 12 months"], "death from any cause").verdict == "match"
     assert compare(["All-cause mortality at 12 months"], "hair growth").verdict != "match"
+
+
+def test_bias_domains_shape_the_verdict():
+    import pubmed_appraiser.pipeline as pl
+    from pubmed_appraiser.llm.base import NoLLM
+    from pubmed_appraiser.models import BiasDomain, Paper, StudyDesign
+    from pubmed_appraiser.pipeline import appraise_paper
+
+    fake = [
+        BiasDomain(
+            key="allocation_concealment",
+            label="Allocation concealment",
+            p_low=0.2,
+            method="model",
+            validated_accuracy=0.69,
+        ),
+        BiasDomain(
+            key="blinding",
+            label="Blinding of participants, personnel and assessors",
+            p_low=0.9,
+            method="model",
+            validated_accuracy=0.68,
+        ),
+    ]
+    orig = pl.predict_bias
+    pl.predict_bias = lambda text, design: fake if design is StudyDesign.RCT else None
+    try:
+        p = Paper(
+            pmid="1",
+            title="A trial",
+            abstract="We randomly assigned 400 adults.",
+            publication_types=["Randomized Controlled Trial"],
+        )
+        v = appraise_paper(p, llm=NoLLM(), registry=False).verdict
+    finally:
+        pl.predict_bias = orig
+    assert any("Allocation concealment: possible high or unclear risk" in c for c in v.concerns)
+    assert any("Blinding of participants" in s and "likely low risk" in s for s in v.strengths)
+    assert not any("Not mentioned in the abstract: " in c and "allocation concealment" in c for c in v.concerns)

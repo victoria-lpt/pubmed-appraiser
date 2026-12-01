@@ -159,6 +159,16 @@ class RegistryCheck(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
 
 
+class BiasDomain(BaseModel):
+    """Risk of bias in one Cochrane domain, from a check validated against Cochrane reviewers."""
+
+    key: str
+    label: str
+    p_low: float  # probability the domain is at low risk of bias
+    method: str  # "model" | "rules"
+    validated_accuracy: float  # balanced accuracy against Cochrane reviewers (cross-validated)
+
+
 class Claim(BaseModel):
     """The authors' conclusion and what kind of claim it makes."""
 
@@ -191,6 +201,7 @@ class Appraisal(BaseModel):
     verdict: Verdict
     results_check: ResultsCheck = Field(default_factory=ResultsCheck)
     registry_checks: list[RegistryCheck] = Field(default_factory=list)
+    bias_domains: list[BiasDomain] = Field(default_factory=list)
     signals: list[Signal]
     integrity: IntegrityReport
     citations: CitationMetrics | None = None
