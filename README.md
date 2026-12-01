@@ -17,6 +17,7 @@ each tied to a quote from the paper, a number from its results, or its public tr
 | 🟠 **Weakly supported** | Limited evidence — treat the conclusion as tentative |
 | 🔴 **Not supported** | This study alone is not enough evidence for its conclusion |
 | ⛔ **Unreliable** | Retracted, or the reported numbers have serious errors |
+| ⚪ **No results yet** | A study protocol or design paper: it describes a plan, not findings |
 
 > **What it is not.** The verdict says whether *this study* is enough to back *its own conclusion*.
 > It does not say whether the conclusion is ultimately true, and it is no substitute for reading
@@ -68,6 +69,31 @@ uv run pubmed-appraiser batch --file my_papers.txt --out appraisals.csv
 # JSON for your own analysis
 uv run pubmed-appraiser appraise 30221596 --json
 ```
+
+### Right on PubMed
+
+**Chrome extension.** Shows the verdict on PubMed itself: a panel under each article's title, and a
+coloured chip on every search result (search chips use the abstract for speed; open a paper for the
+full check).
+
+<p>
+<img src="docs/screenshots/extension-article.png" alt="Verdict panel under a PubMed article title" width="49%">
+<img src="docs/screenshots/extension-search.png" alt="Verdict chips on PubMed search results" width="49%">
+</p>
+
+To install it (no Chrome Web Store needed):
+
+1. Start the appraiser: `uv run pubmed-appraiser serve`
+2. In Chrome, open `chrome://extensions` and switch on **Developer mode**
+3. Click **Load unpacked** and choose this repository's `extension/` folder
+4. Open any PubMed page
+
+The extension runs in your own browser on pages you open, and sends only the paper's PubMed ID to your
+appraiser server. To use a server elsewhere, set its address in the extension's options. Verdicts are
+cached for a week.
+
+**Bookmarklet.** No install at all: at the bottom of the appraiser's web page, drag **Check this paper**
+to your bookmarks bar. Clicking it on any PubMed article opens that paper's verdict.
 
 ---
 
