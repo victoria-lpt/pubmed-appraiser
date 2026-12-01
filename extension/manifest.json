@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "PubMed Appraiser",
+  "version": "0.1.0",
+  "description": "Shows whether a PubMed study has enough evidence to back its own conclusion, right on PubMed.",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1:8765/*", "http://localhost:8765/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://pubmed.ncbi.nlm.nih.gov/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html"
+}

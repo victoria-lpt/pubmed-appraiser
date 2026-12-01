@@ -10,6 +10,7 @@ ICON = {
     "weakly_supported": "🟠",
     "not_supported": "🔴",
     "unreliable": "⛔",
+    "no_results": "⚪",
 }
 CLAIM_PLAIN = {
     "effect": "claims an effect (X changes Y)",
