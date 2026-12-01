@@ -41,7 +41,7 @@ _STYLE_A = re.compile(
 )
 # measure (95% CI): est (lo–hi)
 _STYLE_B = re.compile(
-    rf"\b(?P<measure>{_RATIO}|{_DIFF})\b\s*\(\s*{_CI}\s*\)\s*[,:=]?\s*"
+    rf"\b(?P<measure>{_RATIO}|{_DIFF})\b\s*[(\[]\s*{_CI}\s*[)\]]\s*[,:=]?\s*"
     rf"(?P<est>{_NUM})\s*[(\[]\s*(?P<lo>{_NUM}){_SEP}(?P<hi>{_NUM})",
     re.IGNORECASE,
 )
@@ -250,11 +250,48 @@ def _switch_threshold() -> float:
     return thresholds()["switch"]
 
 
+# Lines generated from table cells: "All-cause mortality (Table 2): HR (95% CI): 0.56 (0.32-0.97)."
+_TABLE_LINE = re.compile(r"^[^()]{2,120} \((?:primary outcome, )?Table [^)]{1,12}\): ")
+
+
+def _table_pvalue_primary(full_text: str, stated_primary: str | None, abstract: str) -> EffectEstimate | None:
+    """The p-value in the table row closest in meaning to the stated primary outcome."""
+    if not stated_primary or not full_text:
+        return None
+    rows = [ln for ln in full_text.splitlines() if _TABLE_LINE.match(ln) and re.search(r"\): p [<>≤=]", ln)]
+    if not rows:
+        return None
+    names = [ln.split(" (", 1)[0] for ln in rows]
+    ranked = _rank_by_meaning(stated_primary, names, context=abstract)
+    if not ranked or ranked[0][1] < _match_threshold():
+        return None
+    line = rows[ranked[0][0]]
+    m = _PVAL.search(line)
+    if not m:
+        return None
+    p = float(m.group("p"))
+    op = {"≤": "<", "≥": ">"}.get(m.group("op"), m.group("op"))
+    sig = (p <= 0.05) if op == "<" else (False if op == ">" else p < 0.05)
+    return EffectEstimate(
+        measure="p-value",
+        kind="pvalue",
+        estimate=p,
+        ci_low=p,
+        ci_high=p,
+        significant=sig,
+        text=line.rstrip("."),
+        sentence=line,
+        location="full_text",
+        mentions_primary=True,
+    )
+
+
 def find_primary(
     abstract_effects: list[EffectEstimate],
     body_effects: list[EffectEstimate],
     abstract: str,
     stated_primary: str | None = None,
+    full_text: str = "",
 ):
     """Pick the main result.
 
@@ -272,6 +309,11 @@ def find_primary(
         ranked = _rank_by_meaning(stated_primary, [e.sentence for e in known], context=abstract)
         if ranked and ranked[0][1] >= _match_threshold():
             return known[ranked[0][0]], "closest in meaning to the stated primary outcome"
+    tables = [e for e in body_effects if e.significant is not None and _TABLE_LINE.match(e.sentence)]
+    if stated_primary and tables:
+        ranked = _rank_by_meaning(stated_primary, [e.sentence for e in tables], context=abstract)
+        if ranked and ranked[0][1] >= _match_threshold():
+            return tables[ranked[0][0]], "from a results table, closest in meaning to the stated primary outcome"
     results, how = _results_section(abstract)
     flat = " ".join(results.split())
     for e in known:
@@ -280,8 +322,14 @@ def find_primary(
     if known:
         return known[0], "first result reported in the abstract"
     pv = _pvalue_primary(abstract)
+    if pv is not None and pv.mentions_primary:
+        return pv, "p-value for the primary outcome"
+    # A table row that matches the stated primary outcome beats "the first p-value in the abstract".
+    tp = _table_pvalue_primary(full_text, stated_primary, abstract)
+    if tp is not None:
+        return tp, "p-value from a results table row matching the stated primary outcome"
     if pv is not None:
-        return pv, ("p-value for the primary outcome" if pv.mentions_primary else "first p-value in the results")
+        return pv, "first p-value in the results"
     wd = _words_primary(abstract, stated_primary)
     if wd is not None:
         return wd, "described in words only (no numbers in the abstract)"

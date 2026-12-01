@@ -99,9 +99,9 @@ uv run pubmed-appraiser train-bias           # risk-of-bias domains (needs the R
 | Sentence roles | `scikit-learn`, Viterbi decoding | Finds the results and conclusion sentences in abstracts without headings (most abstracts returned by relevance search are unstructured) |
 | Meaning matching | `model2vec` with `NeuML/pubmedbert-base-embeddings-8M` | Expands acronyms using the paper's own definitions, then compares outcome descriptions by meaning — e.g. “PUQE score” vs “nausea and vomiting” |
 | Claim type | Python regex | Classifies the authors' main claim as effect, link, no effect or descriptive, noting cautious wording |
-| Results vs claim | regex + arithmetic + models above | Extracts effect sizes with 95% CIs, p-values or significance statements; picks the result closest in meaning to the stated primary outcome; flags conclusions that go beyond it (spin), contradict it, or omit the primary outcome |
+| Results vs claim | regex + arithmetic + models above | Extracts effect sizes with 95% CIs, p-values or significance statements — from the abstract, the full text and PMC results tables (effect and p-value columns); picks the result closest in meaning to the stated primary outcome; flags conclusions that go beyond it (spin), contradict it, or omit the primary outcome |
 | Direction of effect | regex + meaning matching | Splits the conclusion into claims (“may increase central obesity”, “unlikely to affect metabolic syndrome”), pairs each with the result *for the same outcome*, and checks that a claimed rise or fall matches the ratio's side of 1 — reading survival hazard ratios as the risk of death. Results about a different outcome are not counted as support |
-| Registry | ClinicalTrials.gov API v2 + meaning matching | Late registration, primary-outcome switching, blinding/randomisation mismatches, under-recruitment, early termination, unposted results |
+| Registry | ClinicalTrials.gov API v2 + meaning matching | Late registration (shown, not scored), a reported primary that resembles a registered *secondary* outcome (possible switch, shown, not scored), blinding/randomisation mismatches, under-recruitment, early termination, unposted results |
 | Statistics | `scipy.stats` | Recomputes p-values from reported t, F, r, χ², z statistics (statcheck-style) and tests means for arithmetic possibility (GRIM) |
 | Safeguards | Python regex | Randomisation, allocation concealment, blinding, ITT, registration, power calculation, confounder adjustment, systematic search, risk-of-bias assessment, data availability, spin wording — with negation handling |
 | Local LLM (optional) | Ollama HTTP API | Checklist judgements; every quote is verified against the paper text |
@@ -183,6 +183,40 @@ To reproduce, download `Main_task_Cochrane_train.json` and `Main_task_Cochrane_t
 into `data/robbr/`, then run `uv run pubmed-appraiser train-bias`. The RoBBR data is licensed
 **CC BY-NC 4.0 (non-commercial)**, so neither the data nor the model trained on it is included in this
 repository; without it the tool falls back to the rules.
+
+### The verdict as a whole vs Cochrane reviewers
+
+`uv run pubmed-appraiser eval-verdict` runs the full appraisal on 197 RoBBR trials and compares the verdict
+with Cochrane's overall risk-of-bias rating (high if any domain is high, low if all are low). Domain
+judgements come from models that never saw the paper being judged.
+
+| Verdict | Trials | Cochrane: low risk | Cochrane: high risk |
+|---|---|---|---|
+| Supported | 35 | 20% | 49% |
+| Mostly supported | 80 | 25% | 46% |
+| Weakly supported | 63 | 6% | 62% |
+| Not supported | 18 | 17% | 44% |
+
+The verdict goes the right way but only weakly (Spearman 0.11; AUC 0.60 for picking out Cochrane's
+low-risk trials). That is expected in part: the verdict asks whether a study backs *its conclusion*,
+which also depends on claim wording and the paper's own numbers, while Cochrane's rating covers bias
+alone and calls a trial high risk if any single domain is (52% of these trials). The domain bias model
+did not move any verdict on this set.
+
+### Outcome switching vs expert-checked trials
+
+`uv run pubmed-appraiser eval-switching` uses the HiddenOutcomeChanges reference set (Holst et al., PLoS
+Medicine 2023): 218 trials where reviewers compared registered and published outcomes; 59 had a major
+switch (new primary, primary taken from or moved to a secondary, primary dropped, or measurement changed).
+
+- **A low meaning-match score alone does not find switches** (AUC 0.67; the first version's threshold
+  caught none of the 59). Switched outcomes are usually *related* outcomes from the same trial.
+- **"The reported primary looks more like a registered secondary"** works better: it catches 79% of
+  primary-from-secondary switches and 36% of all major switches, and is right 46% of the time when it
+  fires (base rate 27%), with false alarms on 16% of unchanged trials. Reports show it as a concern to
+  check; it does not lower the verdict.
+
+The HiddenOutcomeChanges file has no stated licence, so it is used locally only (`data/switching/`).
 
 ### Calibrating against expert ratings
 
@@ -335,6 +369,8 @@ uv run pytest -m network      # live PubMed tests
 - The small static embedding model misses some medical synonyms (e.g. “emesis” = vomiting);
   acronym expansion from the paper's own text covers the most common case.
 - Registry checks compare the *current* registry record; earlier edits to it are not seen.
+- Most trial tables report group means rather than effect sizes or a p-value column, so reading
+  tables rarely changes the main result chosen (0 of 19 recent open-access trials in a spot check).
 - Direction checks only cover ratios (HR, OR, RR) and firm claims; “may”/“should” statements and
   mean differences (whose sign depends on which group is subtracted) are reported as notes at most.
   On 45 recent papers it raised no false contradictions after tuning, but true contradictions are rare,

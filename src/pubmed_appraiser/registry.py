@@ -25,7 +25,7 @@ _FIELDS = ",".join(
         "protocolSection.identificationModule.briefTitle",
         "protocolSection.statusModule",
         "protocolSection.designModule",
-        "protocolSection.outcomesModule.primaryOutcomes",
+        "protocolSection.outcomesModule",
         "hasResults",
     ]
 )
@@ -87,6 +87,7 @@ def parse_record(trial_id: str, data: dict) -> RegistryRecord:
         why_stopped=status.get("whyStopped"),
         has_results=data.get("hasResults"),
         primary_outcomes=[o.get("measure", "") for o in ps.get("outcomesModule", {}).get("primaryOutcomes", [])],
+        secondary_outcomes=[o.get("measure", "") for o in ps.get("outcomesModule", {}).get("secondaryOutcomes", [])],
     )
 
 
@@ -161,16 +162,36 @@ def check_registry(
                 )
             )
 
-    # 2. Same primary outcome as registered? (meaning-level match, thresholds learned from real trials)
+    # 2. Same primary outcome as registered?
+    # Validated on 201 expert-checked trials (HiddenOutcomeChanges, see README): a weak meaning match on its own
+    # did not identify real switches, but "the reported primary looks like a registered *secondary*" did
+    # (catches 79% of primary-from-secondary switches; right 46% of the time when it fires, vs a 24% base rate).
     if record.primary_outcomes and not is_secondary_report:
-        from .ml.outcome_match import compare
+        from .ml.outcome_match import compare, secondary_promoted
 
         reported = stated_primary or paper.abstract
         m = compare(record.primary_outcomes, reported, context=paper.text)
         reg = m.registered
         reg_short = reg if len(reg) <= 160 else reg[:157] + "…"
-        how = f"similarity {m.similarity:.2f} by {m.method}"
-        if m.verdict == "match":
+        how = f"similarity {m.similarity:.2f}"
+        promoted = (
+            secondary_promoted(record.primary_outcomes, record.secondary_outcomes, stated_primary, paper.text)
+            if stated_primary
+            else None
+        )
+        if promoted:
+            sec = promoted if len(promoted) <= 160 else promoted[:157] + "…"
+            f.append(
+                Finding(
+                    text=f"Possible outcome switching: the paper's primary outcome (“{stated_primary}”) looks more like "
+                    f"a registered *secondary* outcome (“{sec}”) than the registered primary (“{reg_short}”). In "
+                    "expert-checked trials this pattern was a real switch about half the time, so check it.",
+                    polarity="concern",
+                    downgrade=0,
+                    source=src,
+                )
+            )
+        elif m.verdict == "match":
             f.append(
                 Finding(
                     text=f"The paper's primary outcome matches the registered one (“{reg_short}”; {how}).",
@@ -178,21 +199,11 @@ def check_registry(
                     source=src,
                 )
             )
-        elif m.verdict == "switch" and stated_primary:
-            f.append(
-                Finding(
-                    text=f"Possible outcome switching: the registered primary outcome (“{reg_short}”) is no closer "
-                    f"in meaning to the one the paper reports (“{stated_primary}”) than an unrelated trial's outcome "
-                    f"would be ({how}). Check whether the main outcome was changed after the study started.",
-                    polarity="concern",
-                    downgrade=1,
-                    source=src,
-                )
-            )
         else:
             f.append(
                 Finding(
-                    text=f"The reported primary outcome only partly matches the registered one (“{reg_short}”; {how}).",
+                    text=f"The reported primary outcome only partly matches the registered one (“{reg_short}”; {how}) "
+                    "— worth comparing the two.",
                     polarity="note",
                     source=src,
                 )

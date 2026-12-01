@@ -48,7 +48,8 @@ class NCBIClient:
                 time.sleep(wait)
             self._last = time.monotonic()
             resp = self._http.get(url, params=params)
-            if resp.status_code == 429 or resp.status_code >= 500:
+            # NCBI also answers 400 transiently under load ("backend failed"); retry those too.
+            if resp.status_code in (400, 429) or resp.status_code >= 500:
                 time.sleep(1.5 * (attempt + 1))
                 continue
             resp.raise_for_status()
@@ -190,6 +191,82 @@ def parse_pubmed_xml(xml: str) -> list[Paper]:
     return papers
 
 
+_EFFECT_HEADER = re.compile(
+    r"\b(?:a?HR|a?OR|a?RR|IRR|MD|SMD|RD|hazard|odds|risk|rate ratio|ratio|difference|effect|estimate|β|beta|"
+    r"95\s?%\s?CI|confidence)\b",
+    re.IGNORECASE,
+)
+_CI_IN_HEADER = re.compile(r"95\s?%\s?(?:CI|confidence interval|CrI)", re.IGNORECASE)
+
+
+def _cells(row: ET.Element) -> list[str]:
+    out = []
+    for c in row:
+        if c.tag in {"td", "th"}:
+            span = int(c.get("colspan", "1") or 1)
+            out += [" ".join(_text(c).split())] * max(span, 1)
+    return out
+
+
+def table_lines(wrap: ET.Element) -> list[str]:
+    """Turn a JATS table into one readable sentence per effect cell, e.g.
+    'All-cause mortality (Table 2): HR (95% CI): 0.75 (0.60-0.94).' so the effect extractor can read it."""
+    label = " ".join(_text(wrap.find("label")).split()) or "Table"
+    caption = " ".join(_text(wrap.find("caption")).split())
+    lines = [f"{label}. {caption.rstrip('.')}."] if caption else []
+    table = wrap.find(".//table")
+    if table is None:
+        return lines
+    head_rows = table.findall("./thead/tr")
+    body_rows = table.findall("./tbody/tr") or table.findall("./tr")
+    if not head_rows and body_rows:
+        head_rows, body_rows = body_rows[:1], body_rows[1:]
+    if not head_rows:
+        return lines
+    # Join multi-row headers column by column ("HR" over "(95% CI)" -> "HR (95% CI)").
+    headers: list[str] = []
+    for hr in head_rows:
+        for i, h in enumerate(_cells(hr)):
+            if i >= len(headers):
+                headers.append(h)
+            elif h and h not in headers[i]:
+                headers[i] = f"{headers[i]} {h}".strip()
+    effect_cols = [i for i, h in enumerate(headers) if i > 0 and _EFFECT_HEADER.search(h)]
+    # An estimate column immediately followed by its own "95% CI" column: read them as one ("2.2" + "0.87 to 5.72").
+    ci_partner = {
+        i: i + 1
+        for i in effect_cols
+        if i + 1 < len(headers) and _CI_IN_HEADER.search(headers[i + 1]) and not _CI_IN_HEADER.search(headers[i])
+    }
+    effect_cols = [i for i in effect_cols if i not in ci_partner.values()]
+    p_cols = [
+        i for i, h in enumerate(headers) if i > 0 and re.fullmatch(r"\s*[pP](?:[ -]?values?)?\s*[a-z*†‡§]?\s*", h)
+    ]
+    primary_table = bool(re.search(r"primary (?:outcome|end ?point)", caption, re.IGNORECASE))
+    for row in body_rows:
+        cells = _cells(row)
+        if len(cells) < 2 or not cells[0]:
+            continue
+        name = cells[0].rstrip(":")
+        tag = f"primary outcome, {label}" if primary_table and row is body_rows[0] else label
+        for i in p_cols:
+            if i < len(cells) and re.fullmatch(r"\s*[<>≤=]?\s*0?\.\d+\s*[a-z*†‡§]?\s*", cells[i]):
+                v = cells[i].strip().rstrip("*†‡§abcdefg ")
+                op = "" if v[:1] in "<>≤=" else "= "
+                lines.append(f"{name} ({tag}): p {op}{v}.")
+        for i in effect_cols:
+            if i >= len(cells) or not re.search(r"\d", cells[i]):
+                continue
+            cell = cells[i]
+            if i in ci_partner and ci_partner[i] < len(cells) and re.search(r"\d", cells[ci_partner[i]]):
+                cell = f"{cell} ({cells[ci_partner[i]].strip('()[] ')})"
+            header = headers[i]
+            if not _CI_IN_HEADER.search(header) and not _CI_IN_HEADER.search(cells[i]):
+                header = f"{header} (95% CI)"  # most effect columns report 95% CIs; the extractor needs the cue
+            lines.append(f"{name} ({tag}): {header}: {cell}.")
+    return lines
+
+
 _SKIP_SECTIONS = {"ref-list", "ack", "fn-group", "app-group"}
 
 
@@ -205,6 +282,9 @@ def parse_pmc_body(xml: str) -> str | None:
 
     def walk(el: ET.Element) -> None:
         if el.tag in _SKIP_SECTIONS:
+            return
+        if el.tag == "table-wrap":
+            chunks.extend(table_lines(el))
             return
         if el.tag in {"p", "title", "caption"}:
             txt = " ".join(_text(el).split())
