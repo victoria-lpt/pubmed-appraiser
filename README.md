@@ -47,7 +47,7 @@ uv run pubmed-appraiser serve
 ```
 
 Open <http://127.0.0.1:8765> and paste a PubMed link, a PMC link, a DOI or a PMID — or type a search
-to rank the top results. Every result has its own link you can share, e.g.
+to rank the top results. **Download CSV** saves the results as a spreadsheet. Every result has its own link you can share, e.g.
 `http://127.0.0.1:8765/?q=https://pubmed.ncbi.nlm.nih.gov/30221596/`.
 
 ![Search results ranked from best supported to least](docs/screenshots/search-results.png)
@@ -61,6 +61,9 @@ uv run pubmed-appraiser appraise 10.1056/NEJMoa1800722 PMC6521546 31043513
 
 # Search PubMed and rank the results
 uv run pubmed-appraiser search "vitamin D supplementation depression" -n 10
+
+# Many papers at once: one row per paper in a CSV (opens in Excel or Google Sheets)
+uv run pubmed-appraiser batch --file my_papers.txt --out appraisals.csv
 
 # JSON for your own analysis
 uv run pubmed-appraiser appraise 30221596 --json

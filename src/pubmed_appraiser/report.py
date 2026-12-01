@@ -80,3 +80,37 @@ def to_markdown(a: Appraisal) -> str:
         lines += [f"- {s.label}: “{s.evidence}”" for s in evidence]
         lines += ["", "</details>"]
     return "\n".join(lines) + "\n"
+
+
+CSV_COLUMNS = [
+    "pmid", "title", "journal", "year", "study_type", "verdict", "claim_type", "conclusion",
+    "main_result", "main_result_significant", "why_it_holds_up", "why_to_be_careful", "notes", "pubmed_url",
+]  # fmt: skip
+
+
+def to_csv_row(a: Appraisal) -> dict[str, str]:
+    """One spreadsheet row per paper, for literature reviews."""
+    e = a.results_check.primary
+    main = ""
+    if e is not None:
+        main = (
+            e.text
+            if e.kind in ("pvalue", "words")
+            else f"{e.measure or 'estimate'} {e.estimate:g} (95% CI {e.ci_low:g} to {e.ci_high:g})"
+        )
+    return {
+        "pmid": a.paper.pmid,
+        "title": a.paper.title,
+        "journal": a.paper.journal,
+        "year": str(a.paper.year or ""),
+        "study_type": a.design.design.value.replace("_", " "),
+        "verdict": a.verdict.label,
+        "claim_type": a.claim.kind.replace("_", " "),
+        "conclusion": a.claim.text,
+        "main_result": main,
+        "main_result_significant": "" if e is None or e.significant is None else ("yes" if e.significant else "no"),
+        "why_it_holds_up": " | ".join(a.verdict.strengths),
+        "why_to_be_careful": " | ".join(a.verdict.concerns),
+        "notes": " | ".join(a.verdict.notes + a.warnings),
+        "pubmed_url": f"https://pubmed.ncbi.nlm.nih.gov/{a.paper.pmid}/",
+    }
