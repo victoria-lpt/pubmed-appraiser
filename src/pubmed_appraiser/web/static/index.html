@@ -8,7 +8,7 @@
   :root {
     --bg: #f7f7f5; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e3e3e0;
     --accent: #2f5bd3;
-    --supported: #1f8a4c; --mostly_supported: #5f9a2c; --weakly_supported: #b7791f; --not_supported: #c2410c; --unreliable: #b3261e;
+    --supported: #1f8a4c; --mostly_supported: #5f9a2c; --weakly_supported: #b7791f; --not_supported: #c2410c; --unreliable: #b3261e; --no_results: #6b7280;
     --good: #1f8a4c; --bad: #c2410c; --quote: #f0f0ec;
   }
   @media (prefers-color-scheme: dark) {
@@ -72,10 +72,15 @@
     <button type="submit">Appraise</button>
   </form>
   <label class="opt"><input type="checkbox" id="ft" checked> Use PMC open-access full text when available (slower, more accurate)</label>
-  <p class="legend">Verdicts: Supported · Mostly supported · Weakly supported · Not supported · Unreliable (retracted or numbers don't add up)</p>
+  <p class="legend">Verdicts: Supported · Mostly supported · Weakly supported · Not supported · Unreliable (retracted or numbers don't add up) · No results yet (study protocols)</p>
   <div id="status"></div>
   <button type="button" id="csv" hidden style="margin-bottom:12px">Download CSV</button>
   <div id="out"></div>
+  <footer class="legend" style="margin-top:32px;border-top:1px solid var(--line);padding-top:16px">
+    <b>Use it from PubMed:</b> drag this link to your bookmarks bar —
+    <a id="bookmarklet" href="#" title="Drag me to your bookmarks bar">Check this paper</a>.
+    Then, on any PubMed article page, click the bookmark to open its verdict here.
+  </footer>
 </main>
 
 <script>
@@ -197,6 +202,11 @@ $("csv").addEventListener("click", () => {
   link.click();
   URL.revokeObjectURL(link.href);
 });
+
+// Bookmarklet: opens this appraiser with whatever PubMed page you are on.
+$("bookmarklet").href =
+  "javascript:(()=>{window.open('" + location.origin + "/?q='+encodeURIComponent(location.href),'_blank')})()";
+$("bookmarklet").addEventListener("click", (e) => { e.preventDefault(); alert("Drag this link to your bookmarks bar, then click it on a PubMed page."); });
 
 // Shareable links: /?q=<PubMed link, PMID or search words> runs the check on load.
 (() => {

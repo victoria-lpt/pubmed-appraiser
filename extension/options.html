@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PubMed Appraiser options</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; max-width: 520px; }
+  input { width: 100%; padding: 6px 8px; box-sizing: border-box; }
+  button { margin-top: 10px; padding: 6px 14px; }
+  #status { color: #555; margin-top: 8px; }
+</style>
+<h1>PubMed Appraiser</h1>
+<p>Address of the appraiser server. Leave the default to use <code>uv run pubmed-appraiser serve</code> on this computer.</p>
+<label for="server">Server address</label>
+<input id="server" type="url" placeholder="http://127.0.0.1:8765">
+<button id="save">Save</button>
+<div id="status"></div>
+<script src="options.js"></script>
