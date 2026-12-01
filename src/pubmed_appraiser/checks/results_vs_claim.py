@@ -13,6 +13,7 @@ effect) with the main result's 95% confidence interval:
 from __future__ import annotations
 
 from ..models import Claim, EffectEstimate, Finding, Paper, ResultsCheck
+from .direction import check_direction, estimate_outcome, primary_matches_claim
 from .effects import extract_effects, find_primary, primary_missing_from_results, stated_primary_outcome
 
 
@@ -102,8 +103,21 @@ def check_results(paper: Paper, claim: Claim) -> ResultsCheck:
     shown = _fmt(primary)
     zero = _no_effect(primary)
     others_sig = [e for e in known if e is not primary and e.significant]
+    aligned = primary_matches_claim(claim.text, primary, paper.abstract)
 
-    if claim.kind in ("effect", "association") and primary.significant is False:
+    if aligned is False:
+        about = estimate_outcome(primary)
+        f.append(
+            Finding(
+                text=f"{where[0].upper() + where[1:]} — {shown}"
+                + (f", for {about}" if about else "")
+                + " — is about a different outcome from the conclusion's main claim, so it can neither back nor "
+                "contradict it. The abstract gives no matching number for the claimed outcome.",
+                polarity="note",
+                source=primary.location,
+            )
+        )
+    elif claim.kind in ("effect", "association") and primary.significant is False:
         extra = (
             f" The conclusion seems to rest on other, secondary results ({len(others_sig)} significant)."
             if others_sig
@@ -164,6 +178,12 @@ def check_results(paper: Paper, claim: Claim) -> ResultsCheck:
                 source=primary.location,
             )
         )
+
+    # Each claim vs the result for the same outcome (direction of effect).
+    for d in check_direction(claim.text, abstract_fx, paper.abstract):
+        if d.polarity == "strength" and _fmt(primary) in d.text and any("backed by" in x.text for x in f):
+            continue  # already said
+        f.append(d)
 
     if primary.kind == "words":
         # Picking the main result from prose is unreliable: report what we saw, but don't move the verdict.

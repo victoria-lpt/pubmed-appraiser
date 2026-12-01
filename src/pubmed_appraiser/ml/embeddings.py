@@ -85,6 +85,7 @@ def _schwartz_hearst(short: str, long_text: str) -> str | None:
     return long_text[start:].strip()
 
 
+@lru_cache(maxsize=256)
 def find_abbreviations(text: str) -> dict[str, str]:
     """{'PUQE': 'Pregnancy-Unique Quantification of Emesis', ...} as defined in the text itself."""
     out: dict[str, str] = {}
