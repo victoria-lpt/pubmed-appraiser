@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -163,3 +164,187 @@ def _summarise(ranks: np.ndarray, scores: np.ndarray, y: list[str]) -> dict:
         "auc_safeguard_score_for_low_risk": float(roc_auc_score(low, scores)) if 0 < low.mean() < 1 else None,
         "by_verdict": table,
     }
+
+
+# --- learning how to combine the checks ------------------------------------------------------
+
+_CLAIMS = ["effect", "no_effect", "association", "descriptive"]
+_DOMAIN_KEYS = [d.key for d in bm.DOMAINS]
+
+
+def combined_features(a) -> np.ndarray:
+    """Everything the appraisal knows, as numbers: the original calibration features plus claim fit,
+    main-result significance, per-check findings and the domain judgements."""
+    from .calibrate import features as base_features
+
+    v = list(base_features(a))
+    v += [float(a.claim.kind == k) for k in _CLAIMS] + [float(a.claim.hedged)]
+    prim = a.results_check.primary
+    v += [
+        np.nan if prim is None or prim.significant is None else float(prim.significant),
+        float(a.results_check.n_estimates),
+        float(a.results_check.n_significant),
+    ]
+    p_low = {b.key: b.p_low for b in a.bias_domains}
+    v += [p_low.get(k, np.nan) for k in _DOMAIN_KEYS]
+    v += [
+        float(len(a.verdict.strengths)),
+        float(len(a.verdict.concerns)),
+        float(a.verdict.rank),
+        float(sum(f.downgrade for f in a.results_check.findings)),
+        float(sum(f.polarity == "concern" for c in a.registry_checks for f in c.findings)),
+        float(any(c.record for c in a.registry_checks)),
+    ]
+    return np.array(v, dtype=float)
+
+
+def appraise_all(robbr_dir: Path, registry: bool = True) -> tuple[list, list[str]]:
+    """Appraise every labelled RoBBR trial with out-of-fold domain judgements."""
+    import pubmed_appraiser.pipeline as pl
+
+    from ..llm.base import NoLLM
+
+    rows = bm.dedupe([r for f in sorted(robbr_dir.glob("Main_task_Cochrane_*.json")) for r in bm.load_robbr(f)])
+    labels = overall_labels(rows)
+    texts = {r["doi"]: r["text"] for r in rows}
+    papers = fetch_papers(sorted(labels), texts, robbr_dir / "papers_cache.json")
+    oof = out_of_fold_bias(rows)
+    text_for_key: dict[str, str] = {}
+
+    def oof_predict(text: str, design, _map=text_for_key) -> list[BiasDomain] | None:
+        raw = _map.get(text)
+        return oof.get(_key(raw)) if raw else None
+
+    original, pl.predict_bias = pl.predict_bias, oof_predict
+    appraisals, y = [], []
+    try:
+        for doi, lab in labels.items():
+            p = papers[doi].model_copy(deep=True)
+            if "Randomized Controlled Trial" not in p.publication_types:
+                p.publication_types = [*p.publication_types, "Randomized Controlled Trial"]
+            text_for_key[p.text] = texts[doi]
+            appraisals.append(pl.appraise_paper(p, llm=NoLLM(), registry=registry))
+            y.append(lab)
+    finally:
+        pl.predict_bias = original
+    return appraisals, y
+
+
+def learned_vs_rules(appraisals: list, y: list[str], repeats: int = 10, seed: int = 0) -> dict:
+    """Repeated 5-fold CV: does a learned combination of the checks beat the hand-set verdict?"""
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    x_all = np.vstack([combined_features(a) for a in appraisals])
+    # Drop inputs that are empty or constant on this data (e.g. signals that never apply to trials).
+    keep = [j for j in range(x_all.shape[1]) if np.unique(x_all[~np.isnan(x_all[:, j]), j]).size > 1]
+    x = x_all[:, keep]
+    low = np.array([v == "low" for v in y])
+    not_high = np.array([v != "high" for v in y])
+    ranks = np.array([a.verdict.rank for a in appraisals], dtype=float)
+    models = {
+        "logistic": lambda: make_pipeline(
+            SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(C=0.1, max_iter=2000)
+        ),
+        "boosting": lambda: HistGradientBoostingClassifier(max_depth=2, learning_rate=0.05, max_iter=150),
+    }
+    out: dict = {"n": int(len(y)), "n_low": int(low.sum()), "n_not_high": int(not_high.sum())}
+    for target_name, target in (("low_risk", low), ("not_high_risk", not_high)):
+        res = {"rules_verdict_auc": float(roc_auc_score(target, ranks))}
+        for name, make in models.items():
+            aucs = []
+            for r in range(repeats):
+                pred = np.zeros(len(target))
+                for tr, te in StratifiedKFold(5, shuffle=True, random_state=seed + r).split(x, target):
+                    pred[te] = make().fit(x[tr], target[tr]).predict_proba(x[te])[:, 1]
+                aucs.append(roc_auc_score(target, pred))
+            res[f"{name}_auc_mean"] = float(np.mean(aucs))
+            res[f"{name}_auc_sd"] = float(np.std(aucs))
+        out[target_name] = res
+    # Which inputs the (scaled) logistic model leans on, fitted on everything, for interpretation only.
+    lr = models["logistic"]().fit(x, low)
+    names = [feature_names()[j] for j in keep]
+    coefs = lr[-1].coef_[0]
+    order = np.argsort(-np.abs(coefs))[:10]
+    out["top_inputs_for_low_risk"] = [(names[i], round(float(coefs[i]), 3)) for i in order]
+    return out
+
+
+def feature_names() -> list[str]:
+    from .calibrate import FEATURE_NAMES
+
+    return [
+        *FEATURE_NAMES,
+        *[f"claim:{k}" for k in _CLAIMS],
+        "claim_hedged",
+        "primary_significant",
+        "n_estimates",
+        "n_significant",
+        *[f"p_low:{k}" for k in _DOMAIN_KEYS],
+        "n_strengths",
+        "n_concerns",
+        "verdict_rank",
+        "results_downgrades",
+        "registry_concerns",
+        "has_registry_record",
+    ]
+
+
+RISK_MODEL_PATH = bm.MODEL_DIR / "risk_estimate.joblib"
+
+
+def train_risk_model(
+    appraisals: list, y: list[str], cv_auc: float, learner: str = "logistic", path: Path = RISK_MODEL_PATH
+) -> None:
+    """Fit the learned combination on all trials and save it with its cross-validated AUC.
+
+    It predicts P(Cochrane reviewers rate the trial low risk of bias overall). Trained on RoBBR
+    (CC BY-NC 4.0), so it stays local like the bias model."""
+    import joblib
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    x_all = np.vstack([combined_features(a) for a in appraisals])
+    keep = [j for j in range(x_all.shape[1]) if np.unique(x_all[~np.isnan(x_all[:, j]), j]).size > 1]
+    low = np.array([v == "low" for v in y])
+    if learner == "boosting":
+        base = HistGradientBoostingClassifier(max_depth=2, learning_rate=0.05, max_iter=150)
+    else:
+        from sklearn.impute import SimpleImputer
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+
+        base = make_pipeline(
+            SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(C=0.1, max_iter=2000)
+        )
+    model = CalibratedClassifierCV(base, method="sigmoid", cv=5).fit(x_all[:, keep], low)
+    joblib.dump(
+        {"model": model, "keep": keep, "n_features": x_all.shape[1], "cv_auc": cv_auc, "learner": learner}, path
+    )
+    _risk_model.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def _risk_model():
+    import joblib
+
+    return joblib.load(RISK_MODEL_PATH) if RISK_MODEL_PATH.exists() else None
+
+
+def predict_risk(appraisal) -> tuple[float, float] | None:
+    """(P(low risk of bias overall, Cochrane-style), validated AUC) for randomised trials, if the model exists."""
+    from ..models import StudyDesign
+
+    bundle = _risk_model()
+    if bundle is None or appraisal.design.design is not StudyDesign.RCT:
+        return None
+    x = combined_features(appraisal)
+    if x.shape[0] != bundle["n_features"]:
+        return None  # features changed since training: retrain rather than guess
+    p = float(bundle["model"].predict_proba(x[bundle["keep"]].reshape(1, -1))[0, 1])
+    return p, float(bundle["cv_auc"])

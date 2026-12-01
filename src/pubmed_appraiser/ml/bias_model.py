@@ -158,12 +158,23 @@ def dedupe(rows: list[dict]) -> list[dict]:
     return out
 
 
-def cross_validate_and_train(rows: list[dict], path: Path = BIAS_MODEL_PATH, folds: int = 5) -> dict:
+def cross_validate_and_train(
+    rows: list[dict], path: Path = BIAS_MODEL_PATH, folds: int = 5, extra_rows: list[dict] | None = None
+) -> dict:
+    """`rows` are cross-validated (the test set); `extra_rows` (other papers) only ever add training data."""
     """Paper-grouped cross-validation of rules vs model per domain; ship whichever agrees better with experts."""
     from sklearn.model_selection import GroupKFold
 
     rows = dedupe(rows)
-    report: dict = {"n_papers": len({r["doi"] for r in rows}), "n_judgements": len(rows), "domains": {}}
+    test_dois = {r["doi"] for r in rows}
+    extra = [r for r in dedupe(extra_rows or []) if r["doi"] not in test_dois]
+    report: dict = {
+        "n_papers": len(test_dois),
+        "n_judgements": len(rows),
+        "n_extra_training_papers": len({r["doi"] for r in extra}),
+        "n_extra_training_judgements": len(extra),
+        "domains": {},
+    }
     bundle: dict = {"models": {}, "method": {}, "rule_rates": {}, "report": report}
     all_y, all_rules, all_used = [], [], []
     for d in DOMAINS:
@@ -172,9 +183,14 @@ def cross_validate_and_train(rows: list[dict], path: Path = BIAS_MODEL_PATH, fol
         groups = [r["doi"] for r in rs]
         rule = np.array([rules_predict_low(r["text"], d) for r in rs])
         feats = [_hybrid_text(r["text"], d) for r in rs]
+        ex = [r for r in extra if r["domain"] == d.key]
+        ex_feats = [_hybrid_text(r["text"], d) for r in ex]
+        ex_y = [r["label"] == "low" for r in ex]
         p = np.zeros(len(rs))
         for tr, te in GroupKFold(n_splits=folds).split(feats, y, groups):
-            p[te] = _pipeline().fit([feats[i] for i in tr], y[tr]).predict_proba([feats[i] for i in te])[:, 1]
+            fit_x = [feats[i] for i in tr] + ex_feats
+            fit_y = list(y[tr]) + ex_y
+            p[te] = _pipeline().fit(fit_x, fit_y).predict_proba([feats[i] for i in te])[:, 1]
         rules_bal = balanced_accuracy_score(y, rule)
         model_bal = balanced_accuracy_score(y, p >= 0.5)
         # Pick per domain; neither counts if it is close to chance (selective reporting needs the registry check).
@@ -187,6 +203,7 @@ def cross_validate_and_train(rows: list[dict], path: Path = BIAS_MODEL_PATH, fol
         }
         report["domains"][d.key] = {
             "n": len(rs),
+            "n_extra_training": len(ex),
             "share_low": float(y.mean()),
             "rules_balanced_accuracy": float(rules_bal),
             "model_balanced_accuracy": float(model_bal),
@@ -197,7 +214,7 @@ def cross_validate_and_train(rows: list[dict], path: Path = BIAS_MODEL_PATH, fol
         bundle["method"][d.key] = method
         bundle["rule_rates"][d.key] = rates
         if method == "model":
-            bundle["models"][d.key] = _pipeline().fit(feats, y)
+            bundle["models"][d.key] = _pipeline().fit(feats + ex_feats, list(y) + ex_y)
         if method != "none":
             all_y += list(y)
             all_rules += list(rule)

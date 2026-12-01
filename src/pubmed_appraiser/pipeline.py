@@ -117,6 +117,16 @@ def appraise_paper(
         warnings=warnings,
     )
     appraisal.calibrated_low_risk = predict_low_risk(appraisal)
+    from .ml.verdict_eval import predict_risk
+
+    risk = predict_risk(appraisal)
+    if risk is not None:
+        appraisal.calibrated_low_risk, auc = risk
+        appraisal.verdict.notes.append(
+            f"Estimated chance that Cochrane reviewers would rate this trial at low risk of bias overall: "
+            f"{risk[0]:.0%} (a model of all the checks above; it ranks trials correctly about "
+            f"{round(auc * 100)}% of the time, so treat it as a rough guide)."
+        )
     return appraisal
 
 
