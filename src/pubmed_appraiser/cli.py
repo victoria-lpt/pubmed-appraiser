@@ -103,6 +103,15 @@ def download_models_cmd(overwrite: bool = typer.Option(False, help="Replace mode
     typer.echo(f"Downloaded {', '.join(got)} from release {RELEASE_TAG}" if got else "Models already present.")
 
 
+@app.command("clear-cache")
+def clear_cache() -> None:
+    """Delete cached PubMed / PMC / iCite responses (they also expire on their own)."""
+    from .cache import HttpCache, cache_dir
+
+    n = HttpCache().clear()
+    typer.echo(f"Removed {n} cached responses from {cache_dir()}.")
+
+
 @app.command("train-design")
 def train_design(
     per_class: int = typer.Option(400, help="Abstracts to download per study-design class"),
