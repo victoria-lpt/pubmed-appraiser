@@ -14,7 +14,7 @@ from collections.abc import Iterable
 
 import httpx
 
-from .models import CitationMetrics, Paper
+from .models import CitationMetrics, CitedSentence, Paper, Reference
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 ICITE = "https://icite.od.nih.gov/api/pubs"
@@ -79,10 +79,13 @@ class NCBIClient:
         if with_full_text:
             for paper in papers:
                 if paper.pmcid:
-                    paper.full_text = self.fetch_pmc_body(paper.pmcid)
+                    xml = self.fetch_pmc_xml(paper.pmcid)
+                    if xml:
+                        paper.full_text = parse_pmc_body(xml)
+                        paper.references, paper.cited_sentences = parse_pmc_citations(xml)
         return papers
 
-    def fetch_pmc_body(self, pmcid: str) -> str | None:
+    def fetch_pmc_xml(self, pmcid: str) -> str | None:
         """Open-access full text from PMC (JATS XML). Returns None if unavailable."""
         try:
             resp = self._get(
@@ -91,7 +94,11 @@ class NCBIClient:
             )
         except httpx.HTTPError:
             return None
-        return parse_pmc_body(resp.text)
+        return resp.text
+
+    def fetch_pmc_body(self, pmcid: str) -> str | None:
+        xml = self.fetch_pmc_xml(pmcid)
+        return parse_pmc_body(xml) if xml else None
 
     # -- iCite ---------------------------------------------------------------
     def citation_metrics(self, pmids: list[str]) -> dict[str, CitationMetrics]:
@@ -172,6 +179,12 @@ def parse_pubmed_xml(xml: str) -> list[Paper]:
         retracted = "Retracted Publication" in pub_types or "RetractionIn" in ref_types
         concern = "ExpressionOfConcernIn" in ref_types
 
+        reference_pmids = [
+            _text(aid)
+            for aid in art.findall("PubmedData/ReferenceList/Reference/ArticleIdList/ArticleId")
+            if aid.get("IdType") == "pubmed" and _text(aid)
+        ]
+
         papers.append(
             Paper(
                 pmid=pmid,
@@ -186,6 +199,7 @@ def parse_pubmed_xml(xml: str) -> list[Paper]:
                 retracted=retracted,
                 has_expression_of_concern=concern,
                 trial_ids=trial_ids,
+                reference_pmids=list(dict.fromkeys(reference_pmids)),
             )
         )
     return papers
@@ -301,3 +315,76 @@ def parse_pmc_body(xml: str) -> str | None:
         for child in back:
             walk(child)
     return "\n".join(chunks) or None
+
+
+# -- citations: which sentence cites which reference ---------------------------------
+
+_SENT_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\[])")
+_MARK = "\u0000{}\u0000"  # placeholder for a citation inside paragraph text
+_RANGE = re.compile(r"^\s*[\u2013\u2014-]\s*$")
+
+
+def parse_pmc_citations(xml: str) -> tuple[list[Reference], list[CitedSentence]]:
+    """The reference list (with PMIDs where given) and every body sentence that cites something.
+
+    Citation ranges like "[3–7]" are two links with a dash between them; the references in
+    between are filled in from the reference-list order.
+    """
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return [], []
+    refs: list[Reference] = []
+    for ref in root.iter("ref"):
+        key = ref.get("id")
+        if not key:
+            continue
+        pmid = None
+        for pid in ref.iter("pub-id"):
+            if pid.get("pub-id-type") == "pmid" and _text(pid).isdigit():
+                pmid = _text(pid)
+                break
+        refs.append(Reference(key=key, pmid=pmid, label=_text(ref.find("label"))))
+    order = {r.key: i for i, r in enumerate(refs)}
+
+    body = root.find(".//body")
+    if body is None or not refs:
+        return refs, []
+    sentences: list[CitedSentence] = []
+    for para, p in enumerate(body.iter("p")):
+        if any(p is t for t in p.iter("table-wrap")):
+            continue
+        parts: list[str] = []
+        cites: list[list[str]] = []
+
+        def walk(el: ET.Element, parts: list[str] = parts, cites: list[list[str]] = cites) -> None:
+            if el.text:
+                parts.append(el.text)
+            for child in el:
+                if child.tag == "xref" and child.get("ref-type") == "bibr":
+                    keys = (child.get("rid") or "").split()
+                    # "[3–7]": a dash between this link and the previous one means a range.
+                    if cites and parts and _RANGE.match(parts[-1].split(_MARK.format(len(cites) - 1))[-1]):
+                        a, b = order.get(cites[-1][-1]), order.get(keys[0]) if keys else None
+                        if a is not None and b is not None and b > a + 1:
+                            keys = [r.key for r in refs[a + 1 : b]] + keys
+                    parts.append(_MARK.format(len(cites)))
+                    cites.append(keys)
+                elif child.tag in {"table-wrap", "fig", "disp-formula"}:
+                    pass
+                else:
+                    walk(child)
+                if child.tail:
+                    parts.append(child.tail)
+
+        walk(p)
+        text = " ".join("".join(parts).split())
+        for sent in _SENT_END.split(text):
+            found = [int(i) for i in re.findall("\u0000(\\d+)\u0000", sent)]
+            keys = list(dict.fromkeys(k for i in found for k in cites[i] if k in order))
+            clean = re.sub("\u0000\\d+\u0000", "", sent)
+            clean = re.sub(r"\s*[\[(][\s,;\u2013\u2014-]*[\])]", "", clean)  # empty "[ , ]" left by citations
+            clean = " ".join(clean.split())
+            if keys and len(clean) > 20:
+                sentences.append(CitedSentence(text=clean, keys=keys, paragraph=para))
+    return refs, sentences
