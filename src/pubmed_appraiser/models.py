@@ -21,6 +21,22 @@ class StudyDesign(StrEnum):
     OTHER = "other"
 
 
+class Reference(BaseModel):
+    """One entry in a paper's reference list."""
+
+    key: str  # the id the text uses to cite it, e.g. "B12"
+    pmid: str | None = None
+    label: str = ""  # e.g. "12."
+
+
+class CitedSentence(BaseModel):
+    """A sentence of the paper's body and the references it cites."""
+
+    text: str
+    keys: list[str]
+    paragraph: int = 0  # sentences in the same paragraph usually discuss the same point
+
+
 class Paper(BaseModel):
     pmid: str
     title: str = ""
@@ -35,6 +51,10 @@ class Paper(BaseModel):
     has_expression_of_concern: bool = False
     full_text: str | None = None  # PMC open-access body, when available
     trial_ids: list[str] = Field(default_factory=list)  # registry IDs, e.g. NCT01234567
+    # What the paper cites. Kept out of the JSON output: they are inputs for the review check, not results.
+    reference_pmids: list[str] = Field(default_factory=list, exclude=True)  # from PubMed's reference list
+    references: list[Reference] = Field(default_factory=list, exclude=True)  # from the PMC full text
+    cited_sentences: list[CitedSentence] = Field(default_factory=list, exclude=True)
 
     @property
     def text(self) -> str:
@@ -193,6 +213,43 @@ class Verdict(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class CitedStudy(BaseModel):
+    """A paper cited by a review, with the study type our classifier gives it."""
+
+    pmid: str
+    title: str = ""
+    year: int | None = None
+    design: StudyDesign
+    group: str  # display group, e.g. "Randomised trials"
+    pooled: str | None = None  # meta-analyses: "trials" | "observational" | None (unclear)
+    retracted: bool = False
+
+
+class ClaimSupport(BaseModel):
+    """One claim from the review's conclusion and the cited evidence behind it."""
+
+    claim: str
+    hedged: bool = False
+    strength: str  # "strong" | "moderate" | "weak" | "lab" | "none"
+    summary: str  # e.g. "rests on 1 meta-analysis of trials and 2 trials"
+    pmids: list[str] = Field(default_factory=list)
+    sentences: list[str] = Field(default_factory=list)  # the review's own sentences making this point
+
+
+class ReviewEvidence(BaseModel):
+    """What a narrative review's conclusions stand on: the studies it cites."""
+
+    source: str  # "full_text" (citations linked to sentences) | "reference_list" (list only)
+    n_references: int
+    n_in_pubmed: int
+    groups: dict[str, int] = Field(default_factory=dict)  # display group -> count
+    median_year: int | None = None
+    newest_year: int | None = None
+    retracted: list[CitedStudy] = Field(default_factory=list)
+    claims: list[ClaimSupport] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+
+
 class Appraisal(BaseModel):
     paper: Paper
     design: DesignPrediction
@@ -202,6 +259,7 @@ class Appraisal(BaseModel):
     verdict: Verdict
     results_check: ResultsCheck = Field(default_factory=ResultsCheck)
     registry_checks: list[RegistryCheck] = Field(default_factory=list)
+    review_evidence: ReviewEvidence | None = None
     bias_domains: list[BiasDomain] = Field(default_factory=list)
     signals: list[Signal]
     integrity: IntegrityReport

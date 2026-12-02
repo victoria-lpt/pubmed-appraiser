@@ -15,7 +15,7 @@ from .llm.base import LLMProvider
 from .ml.bias_model import predict as predict_bias
 from .ml.calibrate import predict_low_risk
 from .ml.design import EVIDENCE_LEVEL, classify
-from .models import Appraisal, CitationMetrics, IntegrityReport, Paper
+from .models import Appraisal, CitationMetrics, IntegrityReport, Paper, ResultsCheck, StudyDesign
 from .pubmed import NCBIClient
 from .registry import run_registry_checks
 from .scoring import quality_score, verdict
@@ -26,6 +26,7 @@ def appraise_paper(
     citations: CitationMetrics | None = None,
     llm: LLMProvider | None = None,
     registry: bool = True,
+    sources: bool = True,
 ) -> Appraisal:
     warnings: list[str] = []
     design = classify(paper)
@@ -74,7 +75,9 @@ def appraise_paper(
         for nct in re.findall(r"\bNCT\d{8}\b", paper.full_text):
             if nct not in paper.trial_ids:
                 paper.trial_ids.append(nct)
-    results_check = check_results(paper, claim)
+    narrative = design.design is StudyDesign.NARRATIVE_REVIEW
+    # A narrative review has no results of its own to check; its claims are checked against what it cites.
+    results_check = ResultsCheck() if narrative else check_results(paper, claim)
     registry_checks = (
         run_registry_checks(paper, results_check.stated_primary_outcome, sample_size, signals) if registry else []
     )
@@ -98,6 +101,15 @@ def appraise_paper(
         hard,
         bias_domains,
     )
+    review_evidence = None
+    if narrative and sources and v.key not in ("unreliable", "no_results"):
+        from .checks.review_evidence import analyse_review, review_verdict
+
+        review_evidence = analyse_review(paper, claim)
+        if review_evidence is not None:
+            v = review_verdict(review_evidence, v)
+        else:
+            v.notes.append("The review's reference list wasn't available, so its sources couldn't be checked.")
     appraisal = Appraisal(
         paper=paper,
         design=design,
@@ -112,6 +124,7 @@ def appraise_paper(
         verdict=v,
         results_check=results_check,
         registry_checks=registry_checks,
+        review_evidence=review_evidence,
         bias_domains=bias_domains,
         text_basis=text_basis,
         warnings=warnings,

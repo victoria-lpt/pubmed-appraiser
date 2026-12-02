@@ -19,6 +19,11 @@ each tied to a quote from the paper, a number from its results, or its public tr
 | ⛔ **Unreliable** | Retracted, or the reported numbers have serious errors |
 | ⚪ **No results yet** | A study protocol or design paper: it describes a plan, not findings |
 
+**Narrative reviews** have no results of their own, so they are judged differently: on the studies
+they cite for each claim. They get 🟢 **Well backed**, 🟠 **Partly backed** or 🔴 **Weakly backed**.
+
+![A narrative review on coffee: each claim in its conclusion with the strength of the studies cited for it](docs/screenshots/review-evidence.jpg)
+
 > **What it is not.** The verdict says whether *this study* is enough to back *its own conclusion*.
 > It does not say whether the conclusion is ultimately true, and it is no substitute for reading
 > the paper. Use it to triage, and to know where to look.
@@ -108,7 +113,7 @@ with facts**: the paper's own numbers, its registration, and its statistics.
 flowchart TD
     IN["Your input<br/>link · PMID · DOI · search"] --> FETCH
 
-    FETCH["<b>Fetch</b><br/>PubMed abstract and indexing · PMC full text and tables<br/>NIH iCite citations · ClinicalTrials.gov record"]
+    FETCH["<b>Fetch</b><br/>PubMed abstract and indexing · PMC full text and tables<br/>NIH iCite citations · ClinicalTrials.gov record · papers a review cites"]
 
     FETCH --> READ
 
@@ -153,6 +158,13 @@ flowchart TD
   the same or apparently swapped for a secondary one, blinding claimed in the paper but not registered.
 - **Do the statistics add up?** Reported p-values are recomputed from their test statistics, and
   reported means are checked for arithmetic possibility (the GRIM test).
+- **What does a review stand on?** A narrative review is only as strong as the studies it cites, so the
+  tool reads its reference list, fetches each cited paper and classifies it (meta-analysis, trial, cohort,
+  lab study…). It splits the conclusion into separate claims, finds the review's own sentences that make
+  each point, and grades each claim by the best evidence cited there. Claims of cause and effect need
+  trials or meta-analyses of trials. Claims of a link can rest on good observational studies. It also
+  checks items from SANRA, a published quality scale for narrative reviews, such as a described
+  literature search and discussion of the level of evidence.
 - **Were the standard safeguards used?** Randomisation, allocation concealment, blinding, a power
   calculation, adjustment for confounders, a systematic literature search — each with the sentence
   that shows it.
@@ -322,6 +334,10 @@ GitHub Actions runs the linter and the tests on every push, without models or ne
   history, so edits made after a trial started can't be seen.
 - **Risk-of-bias models** learned from about 700 trials; incomplete outcome data and selective reporting
   could not be judged reliably from text.
+- **Review claims are linked to citations by wording and meaning**, so a claim can miss a citation
+  that makes the point in different words, or pick up a nearby one. "Where the review says it" shows
+  the sentences used, so you can check. Linking needs PMC full text. Otherwise only the overall
+  reference list is profiled.
 - **Mendelian randomisation and diagnostic-accuracy studies** are not yet recognised as their own types.
 - **GRIM flags** apply only to whole-number data; a flag means "check this", not misconduct.
 

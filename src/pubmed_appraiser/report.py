@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from .checks.review_evidence import STRENGTH_LABEL
 from .models import Appraisal
+
+STRENGTH_ICON = {"strong": "🟢", "moderate": "🟡", "weak": "🟠", "lab": "🔴", "none": "🔴"}
 
 ICON = {
     "supported": "🟢",
@@ -37,10 +40,16 @@ def to_markdown(a: Appraisal) -> str:
     facts = []
     if rc.primary:
         e = rc.primary
-        sig = "statistically significant" if e.significant else "not statistically significant"
+        sig = (
+            "reported in words only"
+            if e.kind == "words"
+            else "statistically significant"
+            if e.significant
+            else "not statistically significant"
+        )
         shown = (
             e.text
-            if e.kind == "pvalue"
+            if e.kind in ("pvalue", "words")
             else f"{e.measure or 'estimate'} {e.estimate:g} (95% CI {e.ci_low:g} to {e.ci_high:g})"
         )
         facts.append(f"Main result ({rc.primary_reason}): {shown} — {sig}")
@@ -50,10 +59,31 @@ def to_markdown(a: Appraisal) -> str:
     if facts:
         lines += ["**Checked against**"] + [f"- {x}" for x in facts] + [""]
 
-    if v.strengths:
-        lines += ["**Why it holds up**"] + [f"- ✔ {s}" for s in v.strengths] + [""]
-    if v.concerns:
-        lines += ["**Why to be careful**"] + [f"- ✘ {s}" for s in v.concerns] + [""]
+    ev = a.review_evidence
+    claim_lines = tuple(f"“{c.claim}”" for c in ev.claims) if ev else ()
+    if ev:
+        lines += [
+            "**What the review stands on**",
+            f"{ev.n_in_pubmed} of its {ev.n_references} sources are in PubMed: "
+            + ", ".join(f"{n} {g.lower()}" for g, n in ev.groups.items())
+            + ".",
+            "",
+        ]
+        if ev.claims:
+            lines += ["**Each claim and the evidence cited for it**"]
+            for cs in ev.claims:
+                hedge = " _(worded cautiously)_" if cs.hedged else ""
+                lines.append(
+                    f"- {STRENGTH_ICON[cs.strength]} “{cs.claim}”{hedge} — **{STRENGTH_LABEL[cs.strength]}**: {cs.summary}"
+                )
+            lines.append("")
+
+    strengths = [s for s in v.strengths if not s.startswith(claim_lines)] if claim_lines else v.strengths
+    concerns = [s for s in v.concerns if not s.startswith(claim_lines)] if claim_lines else v.concerns
+    if strengths:
+        lines += ["**Why it holds up**"] + [f"- ✔ {s}" for s in strengths] + [""]
+    if concerns:
+        lines += ["**Why to be careful**"] + [f"- ✘ {s}" for s in concerns] + [""]
 
     if a.llm_judgements:
         lines += ["**Local AI risk-of-bias review**"]
@@ -64,14 +94,17 @@ def to_markdown(a: Appraisal) -> str:
             lines.append(f"- {j.domain}: **{j.judgement.replace('_', ' ')}** — {j.rationale}{q}")
         lines.append("")
 
-    details = [f"Safeguards reported: {a.quality_score:.0f}/100", f"based on {a.text_basis.replace('_', ' ')}"]
+    details = [
+        f"{ev.n_in_pubmed} cited papers checked" if ev else f"Safeguards reported: {a.quality_score:.0f}/100",
+        f"based on {a.text_basis.replace('_', ' ')}",
+    ]
     if a.sample_size:
         details.append(f"n ≈ {a.sample_size:,}")
     if a.calibrated_low_risk is not None:
         details.append(f"calibrated chance of low risk of bias {a.calibrated_low_risk:.0%}")
     lines.append("_" + " · ".join(details) + "_")
 
-    notes = v.notes + a.warnings
+    notes = [n for n in v.notes if not (claim_lines and n.startswith(claim_lines))] + a.warnings
     if notes:
         lines += ["", "Notes:"] + [f"- {n}" for n in notes]
 
