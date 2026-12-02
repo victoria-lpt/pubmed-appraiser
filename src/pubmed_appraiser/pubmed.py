@@ -14,6 +14,7 @@ from collections.abc import Iterable
 
 import httpx
 
+from . import cache as http_cache
 from .models import CitationMetrics, CitedSentence, Paper, Reference
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -22,14 +23,30 @@ TOOL_NAME = "pubmed-appraiser"
 
 
 class NCBIClient:
-    def __init__(self, timeout: float = 30.0, api_key: str | None = None):
+    def __init__(self, timeout: float = 30.0, api_key: str | None = None, cache: http_cache.HttpCache | None = None):
         self.api_key = api_key or os.environ.get("NCBI_API_KEY")
+        self._cache = cache if cache is not None else (http_cache.HttpCache() if http_cache.enabled() else None)
         self._min_interval = 0.11 if self.api_key else 0.35
         self._last = 0.0
         self._http = httpx.Client(timeout=timeout, headers={"User-Agent": TOOL_NAME})
 
     def close(self) -> None:
         self._http.close()
+        if self._cache is not None:
+            self._cache.close()
+
+    def _cached(self, url: str, params: dict) -> tuple[str | None, httpx.Response | None]:
+        if self._cache is None:
+            return None, None
+        key = http_cache.make_key(url, params)
+        body = self._cache.get(key)
+        if body is None:
+            return key, None
+        return key, httpx.Response(200, text=body, request=httpx.Request("GET", url))
+
+    def _store(self, key: str | None, url: str, params: dict, resp: httpx.Response) -> None:
+        if key is not None and self._cache is not None and resp.status_code == 200:
+            self._cache.put(key, resp.text, http_cache.ttl_for(url, params))
 
     def __enter__(self) -> NCBIClient:
         return self
@@ -39,6 +56,9 @@ class NCBIClient:
 
     # -- low level -----------------------------------------------------------
     def _get(self, url: str, params: dict) -> httpx.Response:
+        key, hit = self._cached(url, params)
+        if hit is not None:
+            return hit
         params = {**params, "tool": TOOL_NAME}
         if self.api_key:
             params["api_key"] = self.api_key
@@ -53,6 +73,7 @@ class NCBIClient:
                 time.sleep(1.5 * (attempt + 1))
                 continue
             resp.raise_for_status()
+            self._store(key, url, params, resp)
             return resp
         resp.raise_for_status()
         return resp
@@ -102,11 +123,15 @@ class NCBIClient:
 
     # -- iCite ---------------------------------------------------------------
     def citation_metrics(self, pmids: list[str]) -> dict[str, CitationMetrics]:
-        try:
-            resp = self._http.get(ICITE, params={"pmids": ",".join(pmids)})
-            resp.raise_for_status()
-        except httpx.HTTPError:
-            return {}
+        params = {"pmids": ",".join(pmids)}
+        key, resp = self._cached(ICITE, params)
+        if resp is None:
+            try:
+                resp = self._http.get(ICITE, params=params)
+                resp.raise_for_status()
+            except httpx.HTTPError:
+                return {}
+            self._store(key, ICITE, params, resp)
         out: dict[str, CitationMetrics] = {}
         for row in resp.json().get("data", []):
             out[str(row.get("pmid"))] = CitationMetrics(
