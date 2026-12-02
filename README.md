@@ -280,12 +280,19 @@ Everything is measured against experts, and the weak results are reported as wel
 | Outcome switching | 218 expert-checked trials ([HiddenOutcomeChanges](https://github.com/Martin-R-H/HiddenOutcomeChanges)) | catches 79% of "primary taken from a secondary"; right 46% of the time it fires |
 | Whole verdict | Cochrane's overall rating, 197 trials | weak: AUC 0.60 |
 | Learned risk estimate | Same 197 trials | AUC 0.66 |
+| Review claims linked to their sources | Hand labels, 80 linked sentences in 12 random 2024 reviews | 95% of claims get at least one sentence that makes the point; 65% of linked sentences make it, 96% are on topic |
 
 **What the weak numbers mean.** The verdict asks whether a study backs *its conclusion*; Cochrane's
 rating covers *bias* only, and calls a trial high-risk if any one domain is. So the two are related but
 not the same, and agreement is only partial. A model that combines all the checks predicts Cochrane's
 rating a little better (AUC 0.66 vs 0.60); reports show it as a separate, clearly labelled estimate for
 trials rather than letting it replace the verdict.
+
+**The review check is the least tested.** No public gold standard exists for linking a review's claims
+to its citations, so the numbers above come from one reader's labels (not blinded), on a small sample. Most
+"on topic but not the point" sentences are neighbours pulled in for context, so a claim's grade can include
+a study that sits next to the point rather than making it. The labels are in
+`evaluation/review_matching_labels.json`, so you can check or redo them.
 
 **Lessons the measurements taught.** The first outcome-switching flag looked reasonable but caught *none*
 of 59 real switches; it was replaced by the structural check above. Late trial registration turned out
@@ -310,6 +317,7 @@ uv run pubmed-appraiser train-risk           # learned risk estimate (needs RoBB
 uv run pubmed-appraiser eval-verdict         # verdict vs Cochrane (needs RoBBR)
 uv run pubmed-appraiser eval-registry        # registry check vs Cochrane (needs RoBBR)
 uv run pubmed-appraiser eval-switching       # outcome switching (needs HiddenOutcomeChanges in data/switching/)
+uv run pubmed-appraiser eval-review-matching # review claim linking vs the hand labels (--dump FILE for a new sample)
 ```
 
 Optional extras:
