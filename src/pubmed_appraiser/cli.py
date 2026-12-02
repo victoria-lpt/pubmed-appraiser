@@ -103,6 +103,29 @@ def download_models_cmd(overwrite: bool = typer.Option(False, help="Replace mode
     typer.echo(f"Downloaded {', '.join(got)} from release {RELEASE_TAG}" if got else "Models already present.")
 
 
+@app.command("eval-review-matching")
+def eval_review_matching(
+    dump: Path = typer.Option(None, help="Write a fresh sample (claims + matched sentences) here for labelling"),
+) -> None:
+    """Score review claim-to-sentence linking against the hand labels (or dump a new sample to label)."""
+    import json
+
+    from .ml.review_eval import sample, score
+
+    if dump:
+        rows = sample()
+        dump.write_text(json.dumps(rows, indent=1))
+        typer.echo(f"Wrote {len(rows)} claims to {dump}.")
+        return
+    s = score()
+    typer.echo(
+        f"{s['reviews']} reviews, {s['claims_extracted']} claims extracted ({s['not_claims']} not real claims), "
+        f"{s['sentences']} linked sentences.\n"
+        f"Sentence makes the claim's point: {s['relevant']:.0%}; on topic: {s['on_topic']:.0%}.\n"
+        f"Claims with at least one relevant sentence: {s['claims_with_relevant_match']:.0%}."
+    )
+
+
 @app.command("train-design")
 def train_design(
     per_class: int = typer.Option(400, help="Abstracts to download per study-design class"),
