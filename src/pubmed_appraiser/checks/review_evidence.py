@@ -80,7 +80,8 @@ _OBSERVATIONAL = re.compile(
 )
 _FUTURE = re.compile(
     r"\b(?:future|further|more|additional|larger) (?:research|studies|trials|work|investigation)|"
-    r"\bshould focus\b|\bare needed\b|\bis needed\b|\bwarrant|\brequires? (?:validation|confirmation|further)|"
+    r"\bshould focus\b|\bare needed\b|\bis needed\b|\b(?:are|is) necessary\b|\bwarrant|"
+    r"\bwill (?:unravel|help|enable|allow|lead|improve|provide)\b|\brequires? (?:validation|confirmation|further)|"
     r"\bremains? (?:to be|unclear|unknown)",
     re.IGNORECASE,
 )
