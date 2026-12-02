@@ -30,6 +30,9 @@ they cite for each claim. They get 🟢 **Well backed**, 🟠 **Partly backed** 
 
 No paid API keys are needed. Data comes from free public sources (PubMed, PubMed Central, NIH iCite,
 ClinicalTrials.gov), and every model runs on your own computer.
+Responses are cached in `~/.cache/pubmed-appraiser` (searches for a day, records for a week, full texts
+for a month), so checking a paper again is near-instant. Clear the cache with `pubmed-appraiser clear-cache`,
+or turn it off with `PUBMED_APPRAISER_CACHE=off`.
 
 ---
 
