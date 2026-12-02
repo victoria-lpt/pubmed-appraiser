@@ -54,6 +54,17 @@
   .bar > span { display: block; height: 100%; background: var(--accent); }
   a { color: var(--accent); }
   .legend { font-size: 12px; color: var(--muted); }
+  /* What a review stands on */
+  .stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 6px 0 4px; background: var(--line); }
+  .stack > span { display: block; height: 100%; }
+  .keys { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); }
+  .keys i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+  table.claims { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 14px; }
+  table.claims td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+  table.claims td:first-child { width: 1%; padding-right: 10px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; color: #fff; white-space: nowrap; }
+  .s-strong { background: var(--supported); } .s-moderate { background: var(--mostly_supported); }
+  .s-weak { background: var(--weakly_supported); } .s-lab, .s-none { background: var(--not_supported); }
 </style>
 </head>
 <body>
@@ -72,7 +83,7 @@
     <button type="submit">Appraise</button>
   </form>
   <label class="opt"><input type="checkbox" id="ft" checked> Use PMC open-access full text when available (slower, more accurate)</label>
-  <p class="legend">Verdicts: Supported · Mostly supported · Weakly supported · Not supported · Unreliable (retracted or numbers don't add up) · No results yet (study protocols)</p>
+  <p class="legend">Verdicts: Supported · Mostly supported · Weakly supported · Not supported · Unreliable (retracted or numbers don't add up) · No results yet (study protocols). Narrative reviews are judged on the studies they cite: Well backed · Partly backed · Weakly backed.</p>
   <div id="status"></div>
   <button type="button" id="csv" hidden style="margin-bottom:12px">Download CSV</button>
   <div id="out"></div>
@@ -149,14 +160,44 @@ function facts(a) {
   return out.length ? `<h4>Checked against</h4><ul class="ev" style="padding-left:18px">${out.join("")}</ul>` : "";
 }
 
+const GROUP_COLORS = {
+  "Meta-analyses & systematic reviews": "#1f8a4c", "Randomised trials": "#5f9a2c", "Non-randomised trials": "#9bb53c",
+  "Cohort & case-control studies": "#b7791f", "Cross-sectional studies": "#d08b3e", "Case reports": "#c2410c",
+  "Other reviews & opinion": "#8b8b93", "Lab & animal studies": "#7c5cc4", "Other / unclassified": "#c9c9c4",
+};
+const STRENGTH = { strong: "Strong", moderate: "Moderate", weak: "Weak", lab: "Lab / animal only", none: "No cited study found" };
+const isClaimLine = (a, x) => (a.review_evidence?.claims || []).some((c) => x.startsWith(`“${c.claim}”`));
+
+function reviewBlock(a) {
+  const ev = a.review_evidence;
+  if (!ev) return "";
+  const total = Object.values(ev.groups).reduce((s, n) => s + n, 0) || 1;
+  const stack = Object.entries(ev.groups).map(([g, n]) =>
+    `<span style="width:${(100 * n / total).toFixed(1)}%;background:${GROUP_COLORS[g] || "#999"}" title="${esc(g)}: ${n}"></span>`).join("");
+  const keys = Object.entries(ev.groups).map(([g, n]) => `<span><i style="background:${GROUP_COLORS[g] || "#999"}"></i>${esc(g)} ${n}</span>`).join("");
+  const pm = (id) => `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(id)}/" target="_blank" rel="noopener">${esc(id)}</a>`;
+  const rows = ev.claims.map((c) => `<tr>
+      <td><span class="badge s-${esc(c.strength)}">${esc(STRENGTH[c.strength])}</span></td>
+      <td>“${esc(c.claim)}”${c.hedged ? ' <span class="ev">(worded cautiously)</span>' : ""}
+        <div class="ev">${esc(c.summary)}</div>
+        ${c.sentences.length ? `<details><summary class="ev">Where the review says it</summary><ul class="ev">${c.sentences.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+          ${c.pmids.length ? `<div class="ev">Cited: ${c.pmids.map(pm).join(", ")}</div>` : ""}</details>` : ""}
+      </td></tr>`).join("");
+  return `<h4>What the review stands on</h4>
+    <div class="ev">${ev.n_in_pubmed} of its ${ev.n_references} sources are in PubMed${ev.median_year ? ` · half published in ${ev.median_year} or later` : ""}</div>
+    <div class="stack">${stack}</div><div class="keys">${keys}</div>
+    ${rows ? `<h4>Each claim and the evidence cited for it</h4><table class="claims">${rows}</table>`
+           : `<div class="ev" style="margin-top:6px">Claims couldn't be linked to individual citations (the full text wasn't read or isn't free).</div>`}`;
+}
+
 function card(a) {
   const p = a.paper, v = a.verdict, c = a.claim;
   const CLAIM = { effect: "Claims an effect", no_effect: "Claims no effect", association: "Claims a link", descriptive: "Describes / summarises" };
-  const li = (xs) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
+  const li = (xs) => xs.filter((x) => !isClaimLine(a, x)).map((x) => `<li>${esc(x)}</li>`).join("");
   const chips = [
     nice(a.design.design),
     a.sample_size ? `n ≈ ${a.sample_size.toLocaleString()}` : null,
-    `safeguards ${Math.round(a.quality_score)}/100`,
+    a.review_evidence ? `${a.review_evidence.n_in_pubmed} cited papers checked` : `safeguards ${Math.round(a.quality_score)}/100`,
     a.text_basis === "full_text" ? "full text read" : "abstract only",
   ].filter(Boolean).map((x) => `<span class="chip">${x}</span>`).join("");
   const evidence = a.signals.filter((s) => s.present && s.evidence)
@@ -171,8 +212,9 @@ function card(a) {
       <div class="meta">${esc(p.journal)} ${esc(p.year ?? "")} · <a href="https://pubmed.ncbi.nlm.nih.gov/${esc(p.pmid)}/" target="_blank" rel="noopener">PMID ${esc(p.pmid)}</a></div>
       ${c.text ? `<div class="claim"><div class="k">What the authors conclude · ${esc(CLAIM[c.kind])}</div>${esc(c.text)}</div>` : ""}
       ${facts(a)}
-      ${v.strengths.length ? `<h4>Why it holds up</h4><ul class="why good">${li(v.strengths)}</ul>` : ""}
-      ${v.concerns.length ? `<h4>Why to be careful</h4><ul class="why bad">${li(v.concerns)}</ul>` : ""}
+      ${reviewBlock(a)}
+      ${li(v.strengths) ? `<h4>Why it holds up</h4><ul class="why good">${li(v.strengths)}</ul>` : ""}
+      ${li(v.concerns) ? `<h4>Why to be careful</h4><ul class="why bad">${li(v.concerns)}</ul>` : ""}
       <div class="chips">${chips}</div>
       ${evidence ? `<details><summary>Evidence quoted from the paper</summary><ul>${evidence}</ul></details>` : ""}
       ${llm ? `<details><summary>Local AI risk-of-bias review</summary><ul>${llm}</ul></details>` : ""}

@@ -26,7 +26,8 @@ _SENTENCES = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
 _EFFECT = re.compile(
     r"\b(?:reduc\w*|improv\w*|increas\w*|decreas\w*|prevent\w*|caus(?:e|es|ed|ing)|leads? to|led to|"
     r"effective(?:ness)?|efficac(?:y|ious)|beneficial|benefits?|protects?|protective|lower(?:s|ed|ing)?|"
-    r"alleviat\w*|attenuat\w*|should be (?:used|recommended|considered|offered|implemented)|recommend(?:ed)?)\b",
+    r"alleviat\w*|attenuat\w*|boost\w*|enhanc\w*|(?-i:aids?|aided)|affects?|affected|"
+    r"supports? (?!the |our |this |these |that |a |an |previous |earlier |findings|evidence)|should be (?:used|recommended|considered|offered|implemented)|recommend(?:ed)?)\b",
     re.IGNORECASE,
 )
 _ASSOCIATION = re.compile(
@@ -96,10 +97,34 @@ def classify_claim(conclusion: str) -> Claim:
         kind, cue = "effect", effect
     else:
         kind, cue = "descriptive", None
-    # Caution anywhere in the conclusion counts ("…however, causality cannot be established").
-    hm = _HEDGE.search(full) or _CAUTION.search(full)
-    hedge = hm.group(0) if hm else None
+    hedge = _hedge_for(full, conclusion, cue)
     return Claim(text=full, kind=kind, cue=cue, hedged=hedge is not None, hedge_cue=hedge)
+
+
+def _hedge_for(full: str, main: str, cue: str | None) -> str | None:
+    """Cautious wording that applies to the main claim.
+
+    In the main sentence a hedge counts if it comes before the claim word or in the same clause
+    ("may reduce", "suggest that, in adults, X reduces"); a "may" in a later list item
+    ("it supports A, boosts B, and may aid C") hedges only that item. Explicit caution anywhere
+    ("causality cannot be established") and hedges in later sentences still count.
+    """
+    if m := _CAUTION.search(full):
+        return m.group(0)
+    first = _SENTENCES.split(" ".join(full.split()))[0] if full else ""
+    rest = " ".join(full.split())[len(first) :]
+    if m := _HEDGE.search(rest):
+        return m.group(0)
+    at = main.find(cue) if cue else len(main)
+    if m := _HEDGE.search(main[: max(at, 0)]):
+        return m.group(0)
+    if cue:
+        clause = re.split(r"[,;:]", main[at:], maxsplit=1)[0]
+        if m := _HEDGE.search(clause):
+            return m.group(0)
+        return None
+    m = _HEDGE.search(first)
+    return m.group(0) if m else None
 
 
 def find_claim(abstract: str) -> Claim:
