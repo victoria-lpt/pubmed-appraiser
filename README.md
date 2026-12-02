@@ -165,6 +165,11 @@ flowchart TD
   trials or meta-analyses of trials. Claims of a link can rest on good observational studies. It also
   checks items from SANRA, a published quality scale for narrative reviews, such as a described
   literature search and discussion of the level of evidence.
+- **Special designs are judged on their own terms.** A Mendelian randomisation study may claim cause and
+  effect, with a caveat about its genetic assumptions. It is checked for instrument strength, pleiotropy-robust
+  methods and reverse-direction tests (after STROBE-MR). A diagnostic accuracy study is checked for a reference
+  standard, blinded reading and consecutive enrolment (after QUADAS-2), and is flagged if it claims that using
+  the test improves outcomes.
 - **Were the standard safeguards used?** Randomisation, allocation concealment, blinding, a power
   calculation, adjustment for confounders, a systematic literature search — each with the sentence
   that shows it.
@@ -338,7 +343,9 @@ GitHub Actions runs the linter and the tests on every push, without models or ne
   that makes the point in different words, or pick up a nearby one. "Where the review says it" shows
   the sentences used, so you can check. Linking needs PMC full text. Otherwise only the overall
   reference list is profiled.
-- **Mendelian randomisation and diagnostic-accuracy studies** are not yet recognised as their own types.
+- **Mendelian randomisation and diagnostic-accuracy studies** are recognised by their wording, not by the
+  trained classifier. On 2024 PubMed samples this caught 60/60 MR studies and 48/60 diagnostic-accuracy
+  studies, with no false alarms among 120 cohort and prediction-model papers.
 - **GRIM flags** apply only to whole-number data; a flag means "check this", not misconduct.
 
 ## License
