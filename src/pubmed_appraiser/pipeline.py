@@ -71,7 +71,8 @@ def appraise_paper(
     claim = find_claim(paper.abstract)
 
     # Hard checks: does the paper's main result back the conclusion, and does it match its registration?
-    if paper.full_text:
+    # Registry numbers in a trial's full text are usually its own; in other papers they are cited trials.
+    if paper.full_text and family(design.design) == "trial":
         for nct in re.findall(r"\bNCT\d{8}\b", paper.full_text):
             if nct not in paper.trial_ids:
                 paper.trial_ids.append(nct)
