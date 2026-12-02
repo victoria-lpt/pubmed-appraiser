@@ -199,3 +199,15 @@ def test_pipeline_uses_review_verdict_for_narrative_reviews(monkeypatch, no_embe
     assert a.verdict.label.endswith("backed")
     md = to_markdown(a)
     assert "What the review stands on" in md and "Safeguards reported" not in md
+
+
+def test_calls_for_more_research_are_not_claims():
+    assert split_claims("Further randomised controlled trials are necessary to confirm the association.") == []
+    assert split_claims("Deciphering cancer biology will unravel new targets and improve outcomes.") == []
+
+
+def test_review_matching_labels_score():
+    from pubmed_appraiser.ml.review_eval import score
+
+    s = score()
+    assert s["sentences"] == 80 and 0.6 < s["relevant"] < 0.7
