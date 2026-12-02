@@ -44,6 +44,47 @@ _MESH_MAP: list[tuple[str, StudyDesign]] = [
 ]
 
 
+_MR = re.compile(r"mendelian randomi[sz]ation|\bMR (?:analys[ie]s|study)\b", re.I)
+_DIAGNOSTIC_TITLE = re.compile(
+    r"diagnostic (?:accuracy|performance|value|utility|yield)|"
+    r"\b(?:accuracy|sensitivity and specificity|performance) of [^.:]{2,80}\b(?:for|in) (?:the )?(?:diagnos|detect|identif|screen)",
+    re.I,
+)
+_SENS = re.compile(r"\bsensitivity\b[^.]{0,60}\d", re.I)
+_SPEC = re.compile(r"\bspecificity\b[^.]{0,60}\d", re.I)
+_AUC = re.compile(r"\b(?:AUC|AUROC|area under the (?:receiver operating characteristic )?curve)\b", re.I)
+_REFERENCE = re.compile(r"reference standard|gold standard|criterion standard", re.I)
+# Designs a special type must not override: a meta-analysis of MR studies is still a meta-analysis.
+_KEEP = {
+    StudyDesign.META_ANALYSIS,
+    StudyDesign.SYSTEMATIC_REVIEW,
+    StudyDesign.NARRATIVE_REVIEW,
+    StudyDesign.RCT,
+    StudyDesign.CASE_REPORT,
+    StudyDesign.PRECLINICAL,
+}
+
+
+def special_design(paper: Paper) -> StudyDesign | None:
+    """Designs our classifier wasn't trained on, recognised by their unmistakable wording.
+
+    Mendelian randomisation: uses genetic variants as a natural experiment, so it is indexed
+    as an observational study but can say more about cause. Diagnostic accuracy: measures how
+    well a test finds a condition (sensitivity, specificity), not whether a treatment works.
+    """
+    title, text = paper.title, f"{paper.title}\n{paper.abstract}"
+    if _MR.search(title) or "Mendelian Randomization Analysis" in paper.mesh_terms or len(_MR.findall(text)) >= 2:
+        return StudyDesign.MENDELIAN_RANDOMISATION
+    accuracy_numbers = _SENS.search(text) and _SPEC.search(text) or _AUC.search(text)
+    if (
+        _DIAGNOSTIC_TITLE.search(title)
+        or (_DIAGNOSTIC_TITLE.search(text) and (accuracy_numbers or _SENS.search(text) or _SPEC.search(text)))
+        or (accuracy_numbers and _REFERENCE.search(text))
+    ):
+        return StudyDesign.DIAGNOSTIC_ACCURACY
+    return None
+
+
 def from_publication_types(paper: Paper) -> StudyDesign | None:
     pts = set(paper.publication_types)
     mesh = set(paper.mesh_terms)
@@ -129,10 +170,13 @@ def load_classifier(path: Path = DESIGN_MODEL_PATH):
 
 
 def classify(paper: Paper, use_publication_types: bool = True) -> DesignPrediction:
-    if use_publication_types:
-        d = from_publication_types(paper)
-        if d is not None:
-            return DesignPrediction(design=d, confidence=0.95, source="publication_type")
+    d = from_publication_types(paper) if use_publication_types else None
+    if d not in _KEEP:
+        special = special_design(paper)
+        if special is not None:
+            return DesignPrediction(design=special, confidence=0.9, source="rules")
+    if d is not None:
+        return DesignPrediction(design=d, confidence=0.95, source="publication_type")
 
     bundle = load_classifier()
     text = f"{paper.title}\n{paper.abstract}"
@@ -160,6 +204,8 @@ EVIDENCE_LEVEL = {
     StudyDesign.COHORT: 3,
     StudyDesign.CASE_CONTROL: 4,
     StudyDesign.CROSS_SECTIONAL: 4,
+    StudyDesign.MENDELIAN_RANDOMISATION: 3,
+    StudyDesign.DIAGNOSTIC_ACCURACY: 2,  # CEBM level 2 for diagnosis: a good cross-sectional accuracy study
     StudyDesign.CASE_REPORT: 5,
     StudyDesign.NARRATIVE_REVIEW: 5,
     StudyDesign.PRECLINICAL: 5,

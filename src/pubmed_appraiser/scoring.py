@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from .checks.signals import OBSERVATIONAL, REVIEW, TRIAL, family
+from .checks.signals import DIAGNOSTIC, MENDELIAN, OBSERVATIONAL, REVIEW, TRIAL, family
 from .models import (
     BiasDomain,
     CitationMetrics,
@@ -86,6 +86,15 @@ DESIGN_PLAIN = {
         "a cross-sectional study",
         "a snapshot at one point in time; it cannot tell which came first",
     ),
+    StudyDesign.MENDELIAN_RANDOMISATION: (
+        "a Mendelian randomisation study",
+        "uses genetic variants as a natural experiment, which can point to cause and effect, "
+        "but only if the variants affect the outcome solely through the exposure",
+    ),
+    StudyDesign.DIAGNOSTIC_ACCURACY: (
+        "a diagnostic accuracy study",
+        "measures how well a test finds a condition compared with a reference standard",
+    ),
     StudyDesign.CASE_REPORT: ("a case report", "describes one or a few patients; nothing general can be concluded"),
     StudyDesign.NARRATIVE_REVIEW: (
         "a narrative review",
@@ -135,11 +144,17 @@ def quality_score(signals: list[Signal]) -> float:
 
 
 def small_sample_threshold(fam: str) -> int:
-    return {TRIAL: 100, OBSERVATIONAL: 200}.get(fam, 0)
+    return {TRIAL: 100, OBSERVATIONAL: 200, DIAGNOSTIC: 100}.get(fam, 0)
 
 
 def _lower_first(s: str) -> str:
     return s[:1].lower() + s[1:]
+
+
+_ACCURACY_CLAIM = re.compile(
+    r"accura|sensitiv|specific|detect|diagnos|identif|discriminat|predict|screen|rule (?:in|out)|AUC|area under",
+    re.IGNORECASE,
+)
 
 
 def _start_level(design: StudyDesign, fam: str, claim: Claim, evidence_level: int) -> int:
@@ -151,6 +166,12 @@ def _start_level(design: StudyDesign, fam: str, claim: Claim, evidence_level: in
         return 3 if claim.kind in ("association", "descriptive") else 2
     if design is StudyDesign.NON_RANDOMISED_TRIAL:
         return 2
+    if fam == MENDELIAN:
+        # Designed to test causes, but rests on untestable assumptions about the genetic instruments.
+        return 3
+    if fam == DIAGNOSTIC:
+        # Accuracy claims are what it measures; claims that using the test improves outcomes are not.
+        return 3 if claim.kind != "effect" or _ACCURACY_CLAIM.search(claim.text) else 2
     return 4  # RCT, systematic review, meta-analysis
 
 
@@ -225,6 +246,16 @@ def verdict(
         concerns.append("A conclusion about effects or links cannot be drawn from individual cases.")
     elif claim.kind == "association" and fam == OBSERVATIONAL:
         strengths.append(f"The conclusion is framed as a link ({cue}), which matches what {name} can show.")
+    elif claim.kind == "effect" and fam == MENDELIAN:
+        notes.append(
+            f"A causal claim ({cue}) is what Mendelian randomisation is built to test; it holds only if the "
+            "genetic variants act on the outcome solely through the exposure (no pleiotropy)."
+        )
+    elif claim.kind == "effect" and fam == DIAGNOSTIC and not _ACCURACY_CLAIM.search(claim.text):
+        concerns.append(
+            f"The conclusion talks about an effect ({cue}), but {name} shows how well a test detects a condition, "
+            "not whether using it improves patients' outcomes."
+        )
     elif claim.kind == "effect" and fam in (TRIAL, REVIEW) and level >= 3:
         strengths.append(f"An effect claim ({cue}) is the kind of conclusion this design is built to test.")
     if claim.kind != "effect" and claim.hedged and level <= 2:
