@@ -17,6 +17,8 @@ class StudyDesign(StrEnum):
     CROSS_SECTIONAL = "cross_sectional"
     CASE_REPORT = "case_report"
     NARRATIVE_REVIEW = "narrative_review"
+    MENDELIAN_RANDOMISATION = "mendelian_randomisation"  # genetic variants as natural experiments
+    DIAGNOSTIC_ACCURACY = "diagnostic_accuracy"  # how well a test detects a condition
     PRECLINICAL = "preclinical"  # animal / in vitro
     OTHER = "other"
 

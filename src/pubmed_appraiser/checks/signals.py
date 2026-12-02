@@ -16,6 +16,8 @@ from ..models import Signal, StudyDesign
 TRIAL = "trial"
 REVIEW = "review"
 OBSERVATIONAL = "observational"
+MENDELIAN = "mendelian"
+DIAGNOSTIC = "diagnostic"
 OTHER = "other"
 
 FAMILY = {
@@ -26,6 +28,8 @@ FAMILY = {
     StudyDesign.COHORT: OBSERVATIONAL,
     StudyDesign.CASE_CONTROL: OBSERVATIONAL,
     StudyDesign.CROSS_SECTIONAL: OBSERVATIONAL,
+    StudyDesign.MENDELIAN_RANDOMISATION: MENDELIAN,
+    StudyDesign.DIAGNOSTIC_ACCURACY: DIAGNOSTIC,
 }
 
 
@@ -46,7 +50,7 @@ def _p(rx: str) -> re.Pattern:
     return re.compile(rx, re.IGNORECASE)
 
 
-ALL = (TRIAL, REVIEW, OBSERVATIONAL, OTHER)
+ALL = (TRIAL, REVIEW, OBSERVATIONAL, MENDELIAN, DIAGNOSTIC, OTHER)
 
 SPECS: list[SignalSpec] = [
     # --- design & conduct -------------------------------------------------
@@ -110,7 +114,7 @@ SPECS: list[SignalSpec] = [
         _p(
             r"sample size (?:was )?(?:calculat|estimat|determin|justif)|power (?:analysis|calculation)|\b(?:80|90)\s?% power|powered to detect"
         ),
-        {TRIAL: 8, OBSERVATIONAL: 4},
+        {TRIAL: 8, OBSERVATIONAL: 4, DIAGNOSTIC: 4},
     ),
     SignalSpec(
         "confounding",
@@ -126,13 +130,78 @@ SPECS: list[SignalSpec] = [
         _p(
             r"\b(?:this|a|our|the present) prospective|prospectively (?:collected|enrolled|recruited|followed|registered)|prospective (?:cohort|study|design) (?:of|was|in|including|enrolled)"
         ),
-        {OBSERVATIONAL: 5},
+        {OBSERVATIONAL: 5, DIAGNOSTIC: 4},
     ),
     SignalSpec(
         "validated_measures",
         "Validated outcome measures",
         _p(r"validated (?:questionnaire|instrument|scale|measure|tool)|previously validated|gold standard"),
         {OBSERVATIONAL: 4, TRIAL: 2},
+    ),
+    # --- Mendelian randomisation (after STROBE-MR) ------------------------------
+    SignalSpec(
+        "instrument_strength",
+        "Strength of the genetic instruments checked (F-statistic)",
+        _p(r"F[- ]statistics?|\bstrong instruments?|weak[- ]instrument"),
+        {MENDELIAN: 8},
+    ),
+    SignalSpec(
+        "pleiotropy",
+        "Robust methods for pleiotropy (MR-Egger, weighted median, MR-PRESSO)",
+        _p(r"pleiotrop|MR[- ]Egger|MR[- ]PRESSO|weighted median|weighted mode"),
+        {MENDELIAN: 12},
+    ),
+    SignalSpec(
+        "reverse_direction",
+        "Reverse direction tested (Steiger / bidirectional MR)",
+        _p(r"Steiger|bidirectional|reverse (?:direction|causation|MR)"),
+        {MENDELIAN: 5},
+    ),
+    SignalSpec(
+        "population_structure",
+        "Ancestry / sample overlap addressed",
+        _p(r"(?:European|East Asian|African) ancestry|sample overlap|population stratification|same ancestry"),
+        {MENDELIAN: 4},
+    ),
+    # --- diagnostic accuracy (after QUADAS-2) ---------------------------------
+    SignalSpec(
+        "reference_standard",
+        "Compared against a reference standard",
+        _p(
+            r"reference (?:standard|test|method)|gold standard|criterion standard|"
+            r"(?:compared|validated) (?:with|to|against) (?:[\w-]+ ){0,3}(?:CSF|PET|biops|histolog|patholog|autops|"
+            r"angiograph|culture|PCR|MRI|CT\b|colonoscop|endoscop|polysomnograph)|"
+            r"(?:biopsy|histolog\w*|patholog\w*|autopsy|PCR|culture|PET)[- ](?:confirmed|proven|verified)|"
+            r"confirmed by (?:biopsy|histolog|patholog|PET|culture|PCR|autopsy)"
+        ),
+        {DIAGNOSTIC: 12},
+    ),
+    SignalSpec(
+        "blinded_reading",
+        "Test and reference read without knowing each other's result",
+        _p(
+            r"blind(?:ed)? to (?:the )?(?:[\w-]+ ){0,2}(?:reference|index|results?|clinical|diagnos|test)|"
+            r"without knowledge of|"
+            r"masked to (?:the )?(?:reference|index|results?|clinical)|independently of the reference"
+        ),
+        {DIAGNOSTIC: 10},
+    ),
+    SignalSpec(
+        "consecutive_enrolment",
+        "Consecutive or random patient enrolment",
+        _p(
+            r"consecutive(?:ly)? (?:patients|enrolled|recruited|included|adults|children)|consecutive series|random sample of patients"
+        ),
+        {DIAGNOSTIC: 8},
+        veto=_p(r"case[- ]control|healthy (?:controls|volunteers)"),
+    ),
+    SignalSpec(
+        "prespecified_threshold",
+        "Test threshold set in advance",
+        _p(
+            r"pre-?specified (?:cut-?off|threshold)|predefined (?:cut-?off|threshold)|pre-?defined (?:cut-?off|threshold)"
+        ),
+        {DIAGNOSTIC: 5},
     ),
     # --- systematic reviews / meta-analyses -------------------------------
     SignalSpec(
@@ -182,13 +251,13 @@ SPECS: list[SignalSpec] = [
         "sensitivity_analysis",
         "Sensitivity analyses",
         _p(r"sensitivity analys[ie]s"),
-        {TRIAL: 3, REVIEW: 5, OBSERVATIONAL: 5},
+        {TRIAL: 3, REVIEW: 5, OBSERVATIONAL: 5, MENDELIAN: 6},
     ),
     SignalSpec(
         "confidence_intervals",
         "Effect sizes with confidence intervals",
         _p(r"\b9[05]\s?%\s?(?:CI|confidence interval|credible interval)|\bCI\s?[:=]?\s?[-−]?\d"),
-        {TRIAL: 4, REVIEW: 4, OBSERVATIONAL: 4},
+        {TRIAL: 4, REVIEW: 4, OBSERVATIONAL: 4, MENDELIAN: 4, DIAGNOSTIC: 6},
     ),
     SignalSpec(
         "coi",

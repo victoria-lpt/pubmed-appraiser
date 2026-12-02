@@ -44,6 +44,8 @@ GROUPS = {
     StudyDesign.COHORT: "Cohort & case-control studies",
     StudyDesign.CASE_CONTROL: "Cohort & case-control studies",
     StudyDesign.CROSS_SECTIONAL: "Cross-sectional studies",
+    StudyDesign.MENDELIAN_RANDOMISATION: "Mendelian randomisation studies",
+    StudyDesign.DIAGNOSTIC_ACCURACY: "Diagnostic accuracy studies",
     StudyDesign.CASE_REPORT: "Case reports",
     StudyDesign.NARRATIVE_REVIEW: "Other reviews & opinion",
     StudyDesign.PRECLINICAL: "Lab & animal studies",
@@ -233,6 +235,8 @@ def describe(studies: list[CitedStudy]) -> str:
         "case_control": ("case-control study", "case-control studies"),
         "cross_sectional": ("cross-sectional study", "cross-sectional studies"),
         "case_report": ("case report", "case reports"),
+        "mendelian_randomisation": ("Mendelian randomisation study", "Mendelian randomisation studies"),
+        "diagnostic_accuracy": ("diagnostic accuracy study", "diagnostic accuracy studies"),
         "narrative_review": ("other review", "other reviews"),
         "preclinical": ("lab or animal study", "lab or animal studies"),
         "other": ("other paper", "other papers"),
@@ -254,12 +258,19 @@ def grade(studies: list[CitedStudy], causal: bool) -> str:
     if causal:
         if any(s.pooled == "trials" for s in ma) or trials >= 2:
             return "strong"
-        if ma or trials or d[StudyDesign.NON_RANDOMISED_TRIAL]:
+        if ma or trials or d[StudyDesign.NON_RANDOMISED_TRIAL] or d[StudyDesign.MENDELIAN_RANDOMISATION]:
             return "moderate"
     else:
         if ma or trials >= 2 or d[StudyDesign.COHORT] >= 2:
             return "strong"
-        if trials or d[StudyDesign.COHORT] or d[StudyDesign.CASE_CONTROL] or d[StudyDesign.NON_RANDOMISED_TRIAL]:
+        if (
+            trials
+            or d[StudyDesign.COHORT]
+            or d[StudyDesign.CASE_CONTROL]
+            or d[StudyDesign.NON_RANDOMISED_TRIAL]
+            or d[StudyDesign.MENDELIAN_RANDOMISATION]
+            or d[StudyDesign.DIAGNOSTIC_ACCURACY]
+        ):
             return "moderate"
     human = sum(n for k, n in d.items() if k not in (StudyDesign.PRECLINICAL,))
     return "weak" if human else "lab"
