@@ -2,13 +2,84 @@
 
 [![tests](https://github.com/victoria-lpt/pubmed-appraiser/actions/workflows/tests.yml/badge.svg)](https://github.com/victoria-lpt/pubmed-appraiser/actions/workflows/tests.yml)
 
-**Paste a PubMed link and find out whether the study has enough evidence to back its own
-conclusion — and why.**
+**See at a glance whether a medical study has enough evidence to back its own conclusion — right on PubMed.**
 
-![A verdict for a randomised trial: Weakly supported, with the reasons for and against](docs/screenshots/verdict-card.png)
+![The PubMed Appraiser panel under a PubMed article title: Supported, with the reasons why](docs/screenshots/extension-article.png)
 
-You get a plain-language verdict, the authors' conclusion, and a list of reasons for and against,
-each tied to a quote from the paper, a number from its results, or its public trial registration.
+Open any article on PubMed and a panel under the title gives you a plain-language verdict and the
+reasons behind it. Each reason is tied to a quote from the paper, a number from its results, or its
+public trial registration. Search results get a coloured verdict chip too.
+
+- **Free.** No accounts, no paid API keys.
+- **Private.** Everything runs on your own computer, and only the paper's PubMed ID leaves your browser.
+- **Honest about itself.** Every check is measured against experts, and the weak results are published
+  next to the strong ones ([see how well it works](#how-well-does-it-work)).
+
+**Contents:** [Chrome extension](#chrome-extension) · [Reading the verdict](#reading-the-verdict) ·
+[Other ways to use it](#other-ways-to-use-it) · [How it works](#how-it-works) ·
+[How well does it work?](#how-well-does-it-work) · [Limitations](#limitations)
+
+---
+
+## Chrome extension
+
+### What you get
+
+**On an article page:** a verdict panel under the title, with the strongest reasons for and against,
+and a link to the full report.
+
+**On search results:** a coloured chip next to every result, so you can see at a glance which studies
+back their conclusions. Chips use the abstract for speed; open a paper for the full check.
+
+![Verdict chips next to each PubMed search result for "vitamin D supplementation depression"](docs/screenshots/extension-search.png)
+
+### Install it (about 5 minutes, once)
+
+The extension asks a small appraiser program running on your computer for each verdict, so you set
+that up first. You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the
+right Python for you).
+
+**1. Download the appraiser and its models**
+
+```bash
+git clone https://github.com/victoria-lpt/pubmed-appraiser.git
+cd pubmed-appraiser
+uv sync --extra web
+uv run pubmed-appraiser download-models
+```
+
+**2. Start it** (leave this terminal open while you browse)
+
+```bash
+uv run pubmed-appraiser serve
+```
+
+**3. Add the extension to Chrome** (no Chrome Web Store needed)
+
+1. Open `chrome://extensions` and switch on **Developer mode** (top right).
+2. Click **Load unpacked** and choose the `extension/` folder inside `pubmed-appraiser`.
+3. Open any [PubMed](https://pubmed.ncbi.nlm.nih.gov/) page. That's it.
+
+The first check of a paper takes a few seconds while it is downloaded and read. After that, verdicts are
+cached for a week. If the panel says it can't reach the appraiser, start it again with step 2.
+
+<details>
+<summary><b>Privacy, servers and options</b></summary>
+
+- The extension runs only on `pubmed.ncbi.nlm.nih.gov` and sends only the paper's PubMed ID to your
+  appraiser at `http://127.0.0.1:8765`.
+- To use an appraiser running on another machine, set its address in the extension's **Options**.
+- The appraiser downloads papers from free public sources: PubMed, PubMed Central, NIH iCite and
+  ClinicalTrials.gov.
+- Responses are cached in `~/.cache/pubmed-appraiser` (searches for a day, records for a week, full
+  texts for a month). Clear it with `uv run pubmed-appraiser clear-cache`, or turn it off with
+  `PUBMED_APPRAISER_CACHE=off`.
+
+</details>
+
+---
+
+## Reading the verdict
 
 | Verdict | Meaning |
 |---|---|
@@ -19,8 +90,8 @@ each tied to a quote from the paper, a number from its results, or its public tr
 | ⛔ **Unreliable** | Retracted, or the reported numbers have serious errors |
 | ⚪ **No results yet** | A study protocol or design paper: it describes a plan, not findings |
 
-**Narrative reviews** have no results of their own, so they are judged differently: on the studies
-they cite for each claim. They get 🟢 **Well backed**, 🟠 **Partly backed** or 🔴 **Weakly backed**.
+**Narrative reviews** have no results of their own, so they are judged on the studies they cite for each
+claim instead. They get 🟢 **Well backed**, 🟠 **Partly backed** or 🔴 **Weakly backed**.
 
 ![A narrative review on coffee: each claim in its conclusion with the strength of the studies cited for it](docs/screenshots/review-evidence.jpg)
 
@@ -28,40 +99,29 @@ they cite for each claim. They get 🟢 **Well backed**, 🟠 **Partly backed** 
 > It does not say whether the conclusion is ultimately true, and it is no substitute for reading
 > the paper. Use it to triage, and to know where to look.
 
-No paid API keys are needed. Data comes from free public sources (PubMed, PubMed Central, NIH iCite,
-ClinicalTrials.gov), and every model runs on your own computer.
-Responses are cached in `~/.cache/pubmed-appraiser` (searches for a day, records for a week, full texts
-for a month), so checking a paper again is near-instant. Clear the cache with `pubmed-appraiser clear-cache`,
-or turn it off with `PUBMED_APPRAISER_CACHE=off`.
-
 ---
 
-## Quick start
+## Other ways to use it
 
-```bash
-git clone https://github.com/victoria-lpt/pubmed-appraiser.git
-cd pubmed-appraiser
-uv sync --extra web
-uv run pubmed-appraiser download-models
-```
+### Web page
 
-`download-models` fetches the pre-trained models from the
-[models-v1 release](https://github.com/victoria-lpt/pubmed-appraiser/releases/tag/models-v1) and checks
-their SHA-256 checksums. Requires Python 3.11–3.13 and [uv](https://docs.astral.sh/uv/).
+With the appraiser running (`uv run pubmed-appraiser serve`), open <http://127.0.0.1:8765>. Paste a
+PubMed link, a PMC link, a DOI or a PMID, or type a search to rank the top results.
 
-### In the browser
+![The full report for a randomised trial: Weakly supported, with the reasons for and against](docs/screenshots/verdict-card.png)
 
-```bash
-uv run pubmed-appraiser serve
-```
-
-Open <http://127.0.0.1:8765> and paste a PubMed link, a PMC link, a DOI or a PMID — or type a search
-to rank the top results. **Download CSV** saves the results as a spreadsheet. Every result has its own link you can share, e.g.
+Search results are ranked from best supported to least. **Download CSV** saves them as a spreadsheet,
+and every result has its own link you can share, e.g.
 `http://127.0.0.1:8765/?q=https://pubmed.ncbi.nlm.nih.gov/30221596/`.
 
 ![Search results ranked from best supported to least](docs/screenshots/search-results.png)
 
-### On the command line
+### Bookmarklet
+
+No extension at all: at the bottom of the appraiser's web page, drag **Check this paper** to your
+bookmarks bar. Clicking it on any PubMed article opens that paper's verdict.
+
+### Command line
 
 ```bash
 # One or more papers: PubMed, PMC or DOI links, or plain IDs
@@ -78,30 +138,9 @@ uv run pubmed-appraiser batch --file my_papers.txt --out appraisals.csv
 uv run pubmed-appraiser appraise 30221596 --json
 ```
 
-### Right on PubMed
-
-**Chrome extension.** Shows the verdict on PubMed itself: a panel under each article's title, and a
-coloured chip on every search result (search chips use the abstract for speed; open a paper for the
-full check).
-
-<p>
-<img src="docs/screenshots/extension-article.png" alt="Verdict panel under a PubMed article title" width="49%">
-<img src="docs/screenshots/extension-search.png" alt="Verdict chips on PubMed search results" width="49%">
-</p>
-
-To install it (no Chrome Web Store needed):
-
-1. Start the appraiser: `uv run pubmed-appraiser serve`
-2. In Chrome, open `chrome://extensions` and switch on **Developer mode**
-3. Click **Load unpacked** and choose this repository's `extension/` folder
-4. Open any PubMed page
-
-The extension runs in your own browser on pages you open, and sends only the paper's PubMed ID to your
-appraiser server. To use a server elsewhere, set its address in the extension's options. Verdicts are
-cached for a week.
-
-**Bookmarklet.** No install at all: at the bottom of the appraiser's web page, drag **Check this paper**
-to your bookmarks bar. Clicking it on any PubMed article opens that paper's verdict.
+`download-models` fetches the pre-trained models from the
+[models-v1 release](https://github.com/victoria-lpt/pubmed-appraiser/releases/tag/models-v1) and checks
+their SHA-256 checksums. The appraiser runs on Python 3.11–3.13.
 
 ---
 
@@ -191,6 +230,9 @@ flowchart LR
     A["<b>Existing labels</b><br/>no hand-labelling"] --> B["<b>Features</b><br/>text → numbers"] --> C["<b>Small model</b><br/>fast, inspectable"] --> D["<b>Held-out test</b><br/>papers it never saw"] --> E["<b>Measured accuracy</b><br/>published here"]
 ```
 
+<details>
+<summary><b>Each model in detail</b></summary>
+
 ### 1 · Study type
 
 ```mermaid
@@ -264,6 +306,8 @@ agrees better with the experts — or neither, when both are close to chance:
 
 Reports show a domain judgement only when it is confident, together with how often that check agrees
 with Cochrane reviewers.
+
+</details>
 
 ---
 
