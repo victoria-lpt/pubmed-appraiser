@@ -29,8 +29,11 @@ _PMID_URL = re.compile(
     re.IGNORECASE,
 )
 _PMC = re.compile(r"\b(PMC\d{1,9})\b", re.IGNORECASE)
-_DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.IGNORECASE)
-_PMID = re.compile(r"^(?:PMID:?\s*)?(\d{1,9})$", re.IGNORECASE)
+# Old-style (SICI) DOIs contain ';' and '<>', e.g. 10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E
+_DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"]+)", re.IGNORECASE)
+# A bare number is a PMID only from 5 digits up: shorter ones in a pasted citation are years, volumes or pages
+# ("Lancet 2018;392:1015-26"). Any length works with the "PMID" label.
+_PMID = re.compile(r"^(?:PMID:?\s*(\d{1,9})|(\d{5,9}))$", re.IGNORECASE)
 
 
 def parse_reference(token: str) -> Ref | None:
@@ -42,18 +45,24 @@ def parse_reference(token: str) -> Ref | None:
     if m := _PMC.search(raw):
         return Ref("pmcid", m.group(1).upper(), raw)
     if m := _DOI.search(unquote(raw)):
-        doi = m.group(1).rstrip(".,;)/")
+        doi = m.group(1).rstrip(".,;/>")
+        if doi.endswith(")") and doi.count(")") > doi.count("("):
+            doi = doi[:-1]
         doi = re.sub(r"/(?:full|abstract|pdf|epdf)$", "", doi, flags=re.IGNORECASE)
         return Ref("doi", doi, raw)
     if m := _PMID.match(raw):
-        return Ref("pmid", m.group(1), raw)
+        return Ref("pmid", m.group(1) or m.group(2), raw)
     return None
 
 
 def split_references(text: str) -> list[str]:
     # "PMID: 123" should stay one token.
     text = re.sub(r"(?i)\bPMID:\s+", "PMID:", text)
-    return [t for t in re.split(r"[\s,;]+", text) if t]
+    tokens = []
+    for chunk in text.split():
+        # A DOI may contain ';' (SICI DOIs), so it is split on whitespace only.
+        tokens += [chunk] if _DOI.search(unquote(chunk)) else re.split(r"[,;]+", chunk)
+    return [t for t in tokens if t]
 
 
 def parse_references(text: str) -> tuple[list[Ref], list[str]]:
