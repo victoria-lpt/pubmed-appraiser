@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  test:
+  pytest:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -27,3 +27,11 @@ jobs:
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
       - run: uv run pytest -q
+
+  # Branch protection requires a check named "test": it passes only when every Python version passed.
+  test:
+    if: always()
+    needs: [pytest]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.pytest.result }}" = success
