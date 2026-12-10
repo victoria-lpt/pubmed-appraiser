@@ -4,10 +4,10 @@ Notes for submitting the extension. One-off cost: the Chrome Web Store's US$5 de
 
 ## Before submitting
 
-1. **A server people can use.** Store users won't run Python, so deploy a public server first
-   ([hosting.md](hosting.md)) and make it the default: set `DEFAULT_SERVER` in `extension/background.js`
-   and `extension/options.js`, and add its origin to `host_permissions` in `extension/manifest.json`.
-   Otherwise the listing must say clearly that the extension needs a local appraiser server.
+1. **A server people can use.** Done: the shared server runs on Google Cloud Run
+   (`https://pubmed-appraiser-909463295457.us-central1.run.app`, see [hosting.md](hosting.md)) and is the
+   extension's default. If its address changes, update `DEFAULT_SERVER` in `extension/background.js` and
+   `extension/options.js`, and `host_permissions` in `extension/manifest.json`.
 2. Bump `version` in `extension/manifest.json`.
 3. Build the zip from the folder's contents (the manifest must be at the top of the zip):
 
@@ -32,8 +32,8 @@ Notes for submitting the extension. One-off cost: the Chrome Web Store's US$5 de
   > the claim, do the paper's own numbers back it, does it match its trial registration, do its statistics
   > add up. Search results get a coloured verdict chip.
   >
-  > Free and open source. The verdicts come from an appraiser server, on your own computer by default;
-  > only PubMed IDs are sent to it. The verdict is a triage aid, not medical advice and no substitute for
+  > Free and open source. The verdicts come from a free shared appraiser server, or one on your own
+  > computer; only PubMed IDs are sent to it. The verdict is a triage aid, not medical advice and no substitute for
   > reading the paper. How it works and how well it does: https://github.com/victoria-lpt/pubmed-appraiser
 
 - **Screenshots (1280×800):** an article page with the panel, and a search page with chips. Retake
@@ -47,8 +47,9 @@ Notes for submitting the extension. One-off cost: the Chrome Web Store's US$5 de
 - **Permission justifications:**
   - `storage`: remembers the chosen server address and caches verdicts for a week, so revisited papers
     load instantly.
-  - Host permission `http://127.0.0.1:8765/*`, `http://localhost:8765/*`: the default appraiser server on
-    the user's own computer.
+  - Host permission `https://pubmed-appraiser-909463295457.us-central1.run.app/*`: the default (shared)
+    appraiser server. `http://127.0.0.1:8765/*`, `http://localhost:8765/*`: an appraiser on the user's own
+    computer, one click away in the options.
   - Optional host permissions (`https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`): requested only
     for the single server address the user enters in the options, and only when they save it.
   - Content script on `https://pubmed.ncbi.nlm.nih.gov/*`: adds the verdict panel and chips to PubMed.
