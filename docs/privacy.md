@@ -1,6 +1,6 @@
 # Privacy policy — PubMed Appraiser extension
 
-_Last updated: 10 December 2026_
+_Last updated: 10 December 2026 (shared server added)_
 
 PubMed Appraiser is a free, open-source browser extension. It shows on PubMed whether a study has enough
 evidence to back its own conclusion. It collects no personal information.
@@ -10,10 +10,11 @@ evidence to back its own conclusion. It collects no personal information.
 - **Only PubMed IDs.** When you open an article or a search on `pubmed.ncbi.nlm.nih.gov`, the extension
   sends the PubMed IDs (PMIDs) of the papers on that page to the appraiser server, and nothing else. No
   page content, search terms, browsing history, cookies or identifiers about you are sent.
-- **To the server you choose.** By default that is a server on your own computer (`http://127.0.0.1:8765`),
-  so nothing leaves your machine except the server's own requests to the public sources below. If you set
-  another server's address in the options, PMIDs go to that server instead. Its operator can see the PMIDs
-  and your IP address, as with any website.
+- **To the appraiser server.** By default that is the project's shared server on Google Cloud Run
+  (`pubmed-appraiser-909463295457.us-central1.run.app`), run by the extension's author. You can switch
+  to a server on your own computer (`http://127.0.0.1:8765`), in which case nothing leaves your machine
+  except that server's own requests to the public sources below, or to any other server you choose.
+  Whichever server you use can see the PMIDs and your IP address, as with any website.
 - **Public sources.** The server fetches the papers from free public services: PubMed and PubMed Central
   (US National Library of Medicine), NIH iCite and ClinicalTrials.gov. It sends them only paper and trial
   identifiers.

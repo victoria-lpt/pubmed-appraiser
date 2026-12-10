@@ -14,14 +14,16 @@
 <p>The extension shows a verdict on PubMed article pages and search results. The verdicts come from an
 <b>appraiser server</b>:</p>
 <ul>
-  <li><b>On this computer</b> (the default): run <code>uv run pubmed-appraiser serve</code> from the
-    <a href="https://github.com/victoria-lpt/pubmed-appraiser#install-it-about-5-minutes-once" target="_blank" rel="noopener">pubmed-appraiser folder</a>.</li>
-  <li><b>A shared server</b>: paste its <code>https://</code> address below.</li>
+  <li><b>The shared server</b> (the default): works straight away, nothing to install.</li>
+  <li><b>On this computer</b>: run <code>uv run pubmed-appraiser serve</code> from the
+    <a href="https://github.com/victoria-lpt/pubmed-appraiser#run-your-own-appraiser" target="_blank" rel="noopener">pubmed-appraiser folder</a>,
+    for faster checks, more papers per search and the full risk-of-bias models.</li>
 </ul>
 <p>Only the paper's PubMed ID is sent to the server. See the
 <a href="https://github.com/victoria-lpt/pubmed-appraiser/blob/main/docs/privacy.md" target="_blank" rel="noopener">privacy policy</a>.</p>
 <label for="server">Server address</label>
-<input id="server" type="url" placeholder="http://127.0.0.1:8765">
+<input id="server" type="url" placeholder="https://…">
+<p style="margin:6px 0 0"><a href="#" id="use-shared">Use the shared server</a> · <a href="#" id="use-local">Use this computer</a></p>
 <button id="save">Save and test</button>
 <div id="status" role="status"></div>
 <script src="options.js"></script>

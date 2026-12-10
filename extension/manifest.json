@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PubMed Appraiser",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shows whether a PubMed study has enough evidence to back its own conclusion, with the reasons, right on PubMed.",
   "homepage_url": "https://github.com/victoria-lpt/pubmed-appraiser",
   "icons": {
@@ -21,6 +21,7 @@
     "storage"
   ],
   "host_permissions": [
+    "https://pubmed-appraiser-909463295457.us-central1.run.app/*",
     "http://127.0.0.1:8765/*",
     "http://localhost:8765/*"
   ],
