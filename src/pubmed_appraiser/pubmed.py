@@ -1,13 +1,17 @@
 """Clients for NCBI E-utilities (PubMed + PMC) and NIH iCite.
 
 All endpoints are free. NCBI allows 3 requests/s without an API key (10/s with
-one); set NCBI_API_KEY in the environment to use a key. No personal data is sent.
+one); set NCBI_API_KEY in the environment to use a key. The limit is shared by every
+client in the process, so a server answering several users at once stays within it.
+NCBI asks tools to send a contact email: set NCBI_EMAIL to send one. No other
+personal data is sent.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import threading
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
@@ -22,12 +26,33 @@ ICITE = "https://icite.od.nih.gov/api/pubs"
 TOOL_NAME = "pubmed-appraiser"
 
 
+class Throttle:
+    """At most one request per `interval` seconds across all threads (NCBI's limit is per IP, not per client)."""
+
+    def __init__(self, interval: float):
+        self.interval = interval
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self, interval: float | None = None) -> None:
+        with self._lock:
+            now = time.monotonic()
+            start = max(now, self._next)
+            self._next = start + (self.interval if interval is None else interval)
+        if start > now:
+            time.sleep(start - now)
+
+
+NCBI_THROTTLE = Throttle(0.35)
+ICITE_THROTTLE = Throttle(0.2)
+
+
 class NCBIClient:
     def __init__(self, timeout: float = 30.0, api_key: str | None = None, cache: http_cache.HttpCache | None = None):
         self.api_key = api_key or os.environ.get("NCBI_API_KEY")
         self._cache = cache if cache is not None else (http_cache.HttpCache() if http_cache.enabled() else None)
         self._min_interval = 0.11 if self.api_key else 0.35
-        self._last = 0.0
+        self.email = os.environ.get("NCBI_EMAIL")
         self._http = httpx.Client(timeout=timeout, headers={"User-Agent": TOOL_NAME})
 
     def close(self) -> None:
@@ -62,21 +87,20 @@ class NCBIClient:
         params = {**params, "tool": TOOL_NAME}
         if self.api_key:
             params["api_key"] = self.api_key
+        if self.email:
+            params["email"] = self.email
         for attempt in range(4):
-            wait = self._min_interval - (time.monotonic() - self._last)
-            if wait > 0:
-                time.sleep(wait)
-            self._last = time.monotonic()
+            NCBI_THROTTLE.wait(self._min_interval)
             resp = self._http.get(url, params=params)
-            # NCBI also answers 400 transiently under load ("backend failed"); retry those too.
-            if resp.status_code in (400, 429) or resp.status_code >= 500:
+            # NCBI sometimes answers 400 under load ("backend failed"), so a 400 is retried once; a second is real.
+            transient = resp.status_code == 429 or resp.status_code >= 500 or (resp.status_code == 400 and attempt == 0)
+            if transient and attempt < 3:
                 time.sleep(1.5 * (attempt + 1))
                 continue
             resp.raise_for_status()
             self._store(key, url, params, resp)
             return resp
-        resp.raise_for_status()
-        return resp
+        raise AssertionError("unreachable")  # the last attempt returns or raises
 
     # -- PubMed --------------------------------------------------------------
     def search(self, query: str, retmax: int = 20, sort: str = "relevance") -> list[str]:
@@ -85,7 +109,8 @@ class NCBIClient:
             f"{EUTILS}/esearch.fcgi",
             {"db": "pubmed", "term": query, "retmax": retmax, "retmode": "json", "sort": sort},
         )
-        return resp.json()["esearchresult"]["idlist"]
+        # A malformed query gets an "ERROR" reply without an idlist: that's no results, not a crash.
+        return resp.json().get("esearchresult", {}).get("idlist", [])
 
     def fetch(self, pmids: Iterable[str], with_full_text: bool = True) -> list[Paper]:
         pmids = [p.strip() for p in pmids if p.strip()]
@@ -127,6 +152,7 @@ class NCBIClient:
         key, resp = self._cached(ICITE, params)
         if resp is None:
             try:
+                ICITE_THROTTLE.wait()
                 resp = self._http.get(ICITE, params=params)
                 resp.raise_for_status()
             except httpx.HTTPError:
