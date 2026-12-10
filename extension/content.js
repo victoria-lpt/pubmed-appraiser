@@ -15,13 +15,24 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-function ask(pmids, fullText) {
-  return chrome.runtime.sendMessage({ type: "appraise", pmids, fullText });
+async function ask(pmids, fullText) {
+  try {
+    return await chrome.runtime.sendMessage({ type: "appraise", pmids, fullText });
+  } catch (err) {
+    // The extension was updated or reloaded while this page was open.
+    return { ok: false, kind: "reload", error: String(err?.message || err) };
+  }
 }
 
-function offlineMessage(server) {
-  return `Can't reach the appraiser at ${server}. Start it with "uv run pubmed-appraiser serve", ` +
-    "or set its address in the extension's options.";
+// What went wrong, in words the reader can act on.
+function problemMessage(res) {
+  if (res?.kind === "server") return `The appraiser couldn't check this: ${res.error}`;
+  if (res?.kind === "reload") return "PubMed Appraiser was updated. Reload this page to see verdicts.";
+  const local = !res?.server || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(res.server);
+  return local
+    ? `Can't reach the appraiser at ${res?.server || "127.0.0.1:8765"}. Start it with "uv run pubmed-appraiser serve", ` +
+        "or set another server in the extension's options."
+    : `Can't reach the appraiser at ${res.server}. Check your connection, or try again in a minute.`;
 }
 
 // --- article page -----------------------------------------------------------------
@@ -36,7 +47,7 @@ async function articlePage(pmid) {
   const res = await ask([pmid], true);
   panel.replaceChildren();
   if (!res?.ok) {
-    panel.append(el("div", { className: "pa-error", textContent: offlineMessage(res?.server) }));
+    panel.append(el("div", { className: "pa-error", textContent: problemMessage(res) }));
     return;
   }
   const a = res.results[pmid];
@@ -76,8 +87,8 @@ async function searchPage() {
     const chip = l.parentElement.querySelector(".pa-chip");
     const a = res?.ok ? res.results[l.dataset.articleId] : null;
     if (!a) {
-      chip.textContent = res?.ok ? "no verdict" : "appraiser offline";
-      chip.title = res?.ok ? "" : offlineMessage(res?.server);
+      chip.textContent = res?.ok ? "no verdict" : res?.kind === "server" ? "not checked" : "appraiser offline";
+      chip.title = res?.ok ? "" : problemMessage(res);
       chip.className = "pa-chip pa-none";
       continue;
     }

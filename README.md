@@ -68,7 +68,9 @@ cached for a week. If the panel says it can't reach the appraiser, start it agai
 
 - The extension runs only on `pubmed.ncbi.nlm.nih.gov` and sends only the paper's PubMed ID to your
   appraiser at `http://127.0.0.1:8765`.
-- To use an appraiser running on another machine, set its address in the extension's **Options**.
+- To use an appraiser running on another machine, set its `https://` address in the extension's
+  **Options** (click the extension's icon). Chrome asks your permission for that one server.
+- Full details: the extension's [privacy policy](docs/privacy.md).
 - The appraiser downloads papers from free public sources: PubMed, PubMed Central, NIH iCite and
   ClinicalTrials.gov.
 - Responses are cached in `~/.cache/pubmed-appraiser` (searches for a day, records for a week, full
