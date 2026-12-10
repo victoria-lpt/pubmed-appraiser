@@ -367,6 +367,10 @@ uv run pubmed-appraiser eval-review-matching # review claim linking vs the hand 
 Optional extras:
 
 - `NCBI_API_KEY` — a free key from your NCBI account makes PubMed access faster.
+- `NCBI_EMAIL` — a contact address NCBI can reach you at if you send a lot of requests.
+- `PUBMED_APPRAISER_MODEL_DIR` — where models are kept (default: `models/` in a source checkout,
+  otherwise `~/.local/share/pubmed-appraiser/models`).
+- To run a server for other people, see [docs/hosting.md](docs/hosting.md) (Docker, Google Cloud Run, limits).
 - `PUBMED_APPRAISER_LLM=ollama` — adds checklist judgements from a local model via
   [Ollama](https://ollama.com) (`ollama pull llama3.1:8b`); every quote it gives is verified against the paper.
 - `PUBMED_APPRAISER_EMBEDDINGS=off` — use word matching instead of the embedding model.

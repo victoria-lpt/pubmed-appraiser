@@ -8,7 +8,8 @@ Entries expire, because records change: PubMed records gain retraction notices
 and citation counts grow. Searches expire after a day.
 
 Stored in ~/.cache/pubmed-appraiser/http.sqlite3 (or $XDG_CACHE_HOME).
-Set PUBMED_APPRAISER_CACHE=off to disable, PUBMED_APPRAISER_CACHE_DIR to move it.
+Set PUBMED_APPRAISER_CACHE=off to disable, PUBMED_APPRAISER_CACHE_DIR to move it,
+PUBMED_APPRAISER_CACHE_MAX to cap the number of entries.
 Only public data is stored; API keys are never part of the cache key.
 """
 
@@ -22,7 +23,8 @@ import time
 from pathlib import Path
 
 DAY = 86_400
-MAX_ENTRIES = 50_000  # roughly 1 GB at the most for full texts; usually far less
+# Roughly 1 GB at the most for full texts, usually far less. Lower it where disk is memory (Cloud Run).
+MAX_ENTRIES = int(os.environ.get("PUBMED_APPRAISER_CACHE_MAX", 50_000))
 
 
 def enabled() -> bool:

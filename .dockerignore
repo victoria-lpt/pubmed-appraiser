@@ -1,0 +1,13 @@
+.venv
+.git
+.worktrees
+.cache
+data
+models/*
+evaluation
+extension
+docs
+tests
+**/__pycache__
+.env
+.env.*
