@@ -1,3 +1,5 @@
+import pytest
+
 from pubmed_appraiser.checks.grim import grim_consistent, run_grim
 from pubmed_appraiser.checks.signals import detect_signals, extract_sample_size
 from pubmed_appraiser.checks.statcheck import run_statcheck
@@ -93,6 +95,20 @@ def test_sample_size():
     assert extract_sample_size("We enrolled 1,234 adults and 56 controls.") == 1234
     assert extract_sample_size("In 2019, a total of 87 participants were recruited.") == 87
     assert extract_sample_size("No numbers here.") is None
+
+
+@pytest.mark.parametrize(
+    ("abstract", "n"),
+    [
+        ("Of 12,450 patients screened, 312 patients were randomised to aspirin or placebo.", 312),
+        ("3,000 women were assessed for eligibility and 850 women were enrolled.", 850),
+        ("Of 2,000 patients approached, 1,500 consented, of whom 1,200 patients were randomized.", 1200),
+        ("We enrolled 19,114 persons; 9525 were randomly assigned to aspirin and 9589 to placebo.", 19114),
+        ("This cohort study followed 52,000 adults for 10 years.", 52000),
+    ],
+)
+def test_sample_size_skips_screening_counts(abstract, n):
+    assert extract_sample_size(abstract) == n
 
 
 def test_vetoed_mentions_do_not_count():
