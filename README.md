@@ -11,7 +11,8 @@ reasons behind it. Each reason is tied to a quote from the paper, a number from 
 public trial registration. Search results get a coloured verdict chip too.
 
 - **Free.** No accounts, no paid API keys.
-- **Private.** Everything runs on your own computer, and only the paper's PubMed ID leaves your browser.
+- **Private.** Only the papers' PubMed IDs leave your browser, and you can run the whole thing on your own
+  computer instead of the shared server.
 - **Honest about itself.** Every check is measured against experts, and the weak results are published
   next to the strong ones ([see how well it works](#how-well-does-it-work)).
 
@@ -33,48 +34,49 @@ back their conclusions. Chips use the abstract for speed; open a paper for the f
 
 ![Verdict chips next to each PubMed search result for "vitamin D supplementation depression"](docs/screenshots/extension-search.png)
 
-### Install it (about 5 minutes, once)
+### Install it (2 minutes)
 
-The extension asks a small appraiser program running on your computer for each verdict, so you set
-that up first. You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the
-right Python for you).
+The extension works straight away: verdicts come from a shared appraiser server, so there's nothing
+else to install. Until it's listed on the Chrome Web Store, add it like this:
 
-**1. Download the appraiser and its models**
+1. [Download this repository](https://github.com/victoria-lpt/pubmed-appraiser/archive/refs/heads/main.zip)
+   and unzip it (or `git clone` it).
+2. Open `chrome://extensions` and switch on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `extension/` folder inside it.
+4. Open any [PubMed](https://pubmed.ncbi.nlm.nih.gov/) page. That's it.
+
+The first check of a paper takes a few seconds while it is downloaded and read; after a quiet spell the
+shared server also needs a few seconds to wake up. Verdicts are then cached in your browser for a week.
+
+### Run your own appraiser
+
+The shared server is free and has limits (20 papers per request, 20 requests a minute) and no
+risk-of-bias models, whose training data can't be published. Running the appraiser on your own computer
+removes the limits, uses those models if you build them, and keeps everything on your machine. You need
+[uv](https://docs.astral.sh/uv/getting-started/installation/), which installs the right Python for you.
 
 ```bash
 git clone https://github.com/victoria-lpt/pubmed-appraiser.git
 cd pubmed-appraiser
 uv sync --extra web
 uv run pubmed-appraiser download-models
+uv run pubmed-appraiser serve       # leave this running while you browse
 ```
 
-**2. Start it** (leave this terminal open while you browse)
-
-```bash
-uv run pubmed-appraiser serve
-```
-
-**3. Add the extension to Chrome** (no Chrome Web Store needed)
-
-1. Open `chrome://extensions` and switch on **Developer mode** (top right).
-2. Click **Load unpacked** and choose the `extension/` folder inside `pubmed-appraiser`.
-3. Open any [PubMed](https://pubmed.ncbi.nlm.nih.gov/) page. That's it.
-
-The first check of a paper takes a few seconds while it is downloaded and read. After that, verdicts are
-cached for a week. If the panel says it can't reach the appraiser, start it again with step 2.
+Then click the extension's icon, choose **Use this computer** and **Save and test**.
 
 <details>
 <summary><b>Privacy, servers and options</b></summary>
 
-- The extension runs only on `pubmed.ncbi.nlm.nih.gov` and sends only the paper's PubMed ID to your
-  appraiser at `http://127.0.0.1:8765`.
-- To use an appraiser running on another machine, set its `https://` address in the extension's
-  **Options** (click the extension's icon). Chrome asks your permission for that one server.
+- The extension runs only on `pubmed.ncbi.nlm.nih.gov` and sends only the PubMed IDs of the papers on
+  the page to the appraiser server: the shared one by default, or the one you set in its options.
+- To use another server, set its `https://` address in the extension's **Options** (click the
+  extension's icon). Chrome asks your permission for that one server.
 - Full details: the extension's [privacy policy](docs/privacy.md).
 - The appraiser downloads papers from free public sources: PubMed, PubMed Central, NIH iCite and
   ClinicalTrials.gov.
-- Responses are cached in `~/.cache/pubmed-appraiser` (searches for a day, records for a week, full
-  texts for a month). Clear it with `uv run pubmed-appraiser clear-cache`, or turn it off with
+- A local appraiser caches responses in `~/.cache/pubmed-appraiser` (searches for a day, records for a
+  week, full texts for a month). Clear it with `uv run pubmed-appraiser clear-cache`, or turn it off with
   `PUBMED_APPRAISER_CACHE=off`.
 
 </details>
