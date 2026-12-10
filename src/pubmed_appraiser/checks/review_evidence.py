@@ -20,6 +20,7 @@ search, discussion of the level of evidence, and how up to date the sources are.
 
 from __future__ import annotations
 
+import os
 import re
 from collections import Counter
 from collections.abc import Callable
@@ -70,7 +71,7 @@ MATCH_SCORE = 0.5
 WORD_BONUS = 0.15
 MATCH_MARGIN = 0.15
 MAX_SENTENCES_PER_CLAIM = 3
-MAX_CITED = 400
+MAX_CITED = int(os.environ.get("PUBMED_APPRAISER_MAX_CITED", 400))  # cited papers fetched per review
 
 _TRIALS = re.compile(r"randomi[sz]ed (?:controlled |clinical )?trials?|\bRCTs?\b", re.IGNORECASE)
 _OBSERVATIONAL = re.compile(
