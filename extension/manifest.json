@@ -1,17 +1,48 @@
 {
   "manifest_version": 3,
   "name": "PubMed Appraiser",
-  "version": "0.1.0",
-  "description": "Shows whether a PubMed study has enough evidence to back its own conclusion, right on PubMed.",
-  "permissions": ["storage"],
-  "host_permissions": ["http://127.0.0.1:8765/*", "http://localhost:8765/*"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
-  "background": { "service_worker": "background.js" },
+  "version": "0.2.0",
+  "description": "Shows whether a PubMed study has enough evidence to back its own conclusion, with the reasons, right on PubMed.",
+  "homepage_url": "https://github.com/victoria-lpt/pubmed-appraiser",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "PubMed Appraiser settings",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://pubmed.ncbi.nlm.nih.gov/*"],
-      "js": ["content.js"],
-      "css": ["content.css"],
+      "matches": [
+        "https://pubmed.ncbi.nlm.nih.gov/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
