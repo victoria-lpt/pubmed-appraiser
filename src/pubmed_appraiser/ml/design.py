@@ -9,6 +9,7 @@ Three layers, most reliable first:
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -16,7 +17,18 @@ import joblib
 
 from ..models import DesignPrediction, Paper, StudyDesign
 
-MODEL_DIR = Path(__file__).resolve().parents[3] / "models"
+
+def _model_dir() -> Path:
+    """$PUBMED_APPRAISER_MODEL_DIR, else the repository's models/ (a source checkout), else a per-user data folder."""
+    if d := os.environ.get("PUBMED_APPRAISER_MODEL_DIR"):
+        return Path(d).expanduser()
+    repo = Path(__file__).resolve().parents[3]
+    if (repo / "pyproject.toml").exists():
+        return repo / "models"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "pubmed-appraiser" / "models"
+
+
+MODEL_DIR = _model_dir()
 DESIGN_MODEL_PATH = MODEL_DIR / "design_classifier.joblib"
 
 # Ordered: the first match wins, so stronger designs come first.
