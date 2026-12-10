@@ -7,6 +7,7 @@ Install Ollama, then e.g. `ollama pull llama3.1:8b` and run with
 from __future__ import annotations
 
 import json
+import time
 
 import httpx
 
@@ -18,8 +19,18 @@ class OllamaProvider:
         self.model = model
         self.host = host.rstrip("/")
         self.timeout = timeout
+        self._checked: tuple[float, bool] | None = None
 
     def available(self) -> bool:
+        # Checked for every paper: remember the answer for a minute so a stopped Ollama costs 2 s once, not per paper.
+        now = time.monotonic()
+        if self._checked and now - self._checked[0] < 60:
+            return self._checked[1]
+        ok = self._check()
+        self._checked = (now, ok)
+        return ok
+
+    def _check(self) -> bool:
         try:
             resp = httpx.get(f"{self.host}/api/tags", timeout=2.0)
             resp.raise_for_status()

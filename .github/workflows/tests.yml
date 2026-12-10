@@ -6,8 +6,12 @@ on:
   pull_request:
 
 jobs:
-  test:
+  pytest:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     env:
       # Keep CI offline and deterministic: no embedding-model download, no trained models.
       # Tests that need them are skipped; the fallbacks (word overlap, rules) are tested instead.
@@ -16,7 +20,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - run: uv lock --check
       - run: uv sync --extra web
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
@@ -31,3 +37,11 @@ jobs:
           node-version: "22"
       - name: Check the extension's scripts parse
         run: for f in extension/*.js; do node --check "$f"; done
+
+  # Branch protection requires a check named "test": it passes only when every job above passed.
+  test:
+    if: always()
+    needs: [pytest, extension]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.pytest.result }}" = success && test "${{ needs.extension.result }}" = success

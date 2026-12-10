@@ -306,7 +306,10 @@ def calibrate(
 
 
 @app.command()
-def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
+def serve(
+    host: str = typer.Option("127.0.0.1", envvar="HOST", help="Use 0.0.0.0 to accept other machines (e.g. in Docker)"),
+    port: int = typer.Option(8765, envvar="PORT", help="Cloud Run and similar hosts set $PORT"),
+) -> None:
     """Start the web UI (requires the `web` extra)."""
     import uvicorn
 
