@@ -1,7 +1,8 @@
 // Talks to the pubmed-appraiser server (default: your local `pubmed-appraiser serve`).
 // Requests are made here, not in the page, so PubMed's page never contacts the server directly.
 
-const DEFAULT_SERVER = "http://127.0.0.1:8765";
+// The shared public server (Google Cloud Run). The options can switch to one on this computer.
+const DEFAULT_SERVER = "https://pubmed-appraiser-909463295457.us-central1.run.app";
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 const DEFAULT_BATCH = 20; // papers per request when the server doesn't say (public servers allow 20)
 
