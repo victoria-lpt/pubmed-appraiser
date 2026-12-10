@@ -2,24 +2,49 @@ const DEFAULT_SERVER = "http://127.0.0.1:8765";
 const input = document.getElementById("server");
 const status = document.getElementById("status");
 
+function say(text, cls = "") {
+  status.textContent = text;
+  status.className = cls;
+}
+
 chrome.storage.sync.get({ server: DEFAULT_SERVER }).then(({ server }) => (input.value = server));
+
+async function test(origin) {
+  try {
+    const resp = await fetch(`${origin}/api/limits`);
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
 
 document.getElementById("save").addEventListener("click", async () => {
   let url;
   try {
     url = new URL(input.value.trim() || DEFAULT_SERVER);
   } catch {
-    status.textContent = "That isn't a valid address.";
+    say("That isn't a valid address.", "bad");
     return;
   }
-  const origin = `${url.protocol}//${url.host}/*`;
-  // A server other than the local default needs the browser's permission to be contacted.
-  const granted = await chrome.permissions.request({ origins: [origin] }).catch(() => false);
-  if (!granted && !origin.startsWith("http://127.0.0.1:8765") && !origin.startsWith("http://localhost:8765")) {
-    status.textContent = "Permission to contact that server was not granted.";
+  const local = ["127.0.0.1", "localhost"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(local && url.protocol === "http:")) {
+    say("Use an https:// address (plain http:// only works for a server on this computer).", "bad");
+    return;
+  }
+  // The browser asks the user before the extension may contact a server it has no permission for yet.
+  const origins = [`${url.origin}/*`];
+  const allowed =
+    (await chrome.permissions.contains({ origins }).catch(() => false)) ||
+    (await chrome.permissions.request({ origins }).catch(() => false));
+  if (!allowed) {
+    say("Permission to contact that server was not granted.", "bad");
     return;
   }
   await chrome.storage.sync.set({ server: url.origin });
   await chrome.storage.local.clear(); // cached verdicts came from the old server
-  status.textContent = `Saved. Using ${url.origin}.`;
+  say(`Saved. Testing ${url.origin}…`);
+  const ok = await test(url.origin);
+  if (ok) say(`Saved. Connected to ${url.origin}.`, "ok");
+  else if (local) say(`Saved, but ${url.origin} isn't answering. Start it with "uv run pubmed-appraiser serve".`, "bad");
+  else say(`Saved, but ${url.origin} isn't answering yet.`, "bad");
 });

@@ -2,15 +2,26 @@
 <meta charset="utf-8">
 <title>PubMed Appraiser options</title>
 <style>
-  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; max-width: 520px; }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; max-width: 560px; color: #1d1d1f; }
+  h1 { font-size: 20px; display: flex; align-items: center; gap: 10px; }
   input { width: 100%; padding: 6px 8px; box-sizing: border-box; }
   button { margin-top: 10px; padding: 6px 14px; }
-  #status { color: #555; margin-top: 8px; }
+  #status { margin-top: 8px; color: #555; }
+  #status.ok { color: #1f8a4c; } #status.bad { color: #b3261e; }
+  code { background: #f2f4f5; padding: 1px 4px; border-radius: 4px; }
 </style>
-<h1>PubMed Appraiser</h1>
-<p>Address of the appraiser server. Leave the default to use <code>uv run pubmed-appraiser serve</code> on this computer.</p>
+<h1><img src="icons/icon32.png" alt="" width="28" height="28">PubMed Appraiser</h1>
+<p>The extension shows a verdict on PubMed article pages and search results. The verdicts come from an
+<b>appraiser server</b>:</p>
+<ul>
+  <li><b>On this computer</b> (the default): run <code>uv run pubmed-appraiser serve</code> from the
+    <a href="https://github.com/victoria-lpt/pubmed-appraiser#install-it-about-5-minutes-once" target="_blank" rel="noopener">pubmed-appraiser folder</a>.</li>
+  <li><b>A shared server</b>: paste its <code>https://</code> address below.</li>
+</ul>
+<p>Only the paper's PubMed ID is sent to the server. See the
+<a href="https://github.com/victoria-lpt/pubmed-appraiser/blob/main/docs/privacy.md" target="_blank" rel="noopener">privacy policy</a>.</p>
 <label for="server">Server address</label>
 <input id="server" type="url" placeholder="http://127.0.0.1:8765">
-<button id="save">Save</button>
-<div id="status"></div>
+<button id="save">Save and test</button>
+<div id="status" role="status"></div>
 <script src="options.js"></script>
