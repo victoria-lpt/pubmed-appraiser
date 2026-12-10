@@ -1,4 +1,5 @@
-const DEFAULT_SERVER = "http://127.0.0.1:8765";
+const DEFAULT_SERVER = "https://pubmed-appraiser-909463295457.us-central1.run.app";
+const LOCAL_SERVER = "http://127.0.0.1:8765";
 const input = document.getElementById("server");
 const status = document.getElementById("status");
 
@@ -8,6 +9,9 @@ function say(text, cls = "") {
 }
 
 chrome.storage.sync.get({ server: DEFAULT_SERVER }).then(({ server }) => (input.value = server));
+
+document.getElementById("use-shared").addEventListener("click", (e) => { e.preventDefault(); input.value = DEFAULT_SERVER; });
+document.getElementById("use-local").addEventListener("click", (e) => { e.preventDefault(); input.value = LOCAL_SERVER; });
 
 async function test(origin) {
   try {
