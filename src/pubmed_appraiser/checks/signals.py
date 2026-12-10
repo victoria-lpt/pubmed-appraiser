@@ -391,9 +391,27 @@ _N_PATTERNS = [
 _STUDIES = re.compile(r"\b(\d{1,4})\s+(?:\w+\s+){0,2}?(?:studies|trials|RCTs|articles|cohorts)\b", re.IGNORECASE)
 
 
+# People counted before the study took them in ("12,450 screened", "assessed for eligibility") are not its n.
+_SCREENED = re.compile(
+    r"\bscreen(?:ed|ing)\b|\bassessed for eligibility\b|\bapproached\b|\binvited\b|\bcontacted\b", re.I
+)
+_ENROLLED = re.compile(r"\brandomi[sz]|\benrol|\ballocated\b", re.I)
+
+
+def _clause(text: str, start: int, end: int) -> str:
+    """The clause around a match: up to the nearest '.', ';', ', ' or ' and ' on each side (commas inside numbers don't count)."""
+    seps = (". ", "; ", ", ", " and ", " of whom ", "(", ")")
+    left = max((i + len(sep) for sep in seps if (i := text.rfind(sep, 0, start)) != -1), default=0)
+    right = min((i for sep in seps if (i := text.find(sep, end)) != -1), default=len(text))
+    return text[left:right]
+
+
 def extract_sample_size(abstract: str) -> int | None:
-    """Largest participant count stated in the abstract (usually the total N)."""
-    best = None
+    """The study's participant count: the largest enrolled/randomised count if one is stated, else the largest count.
+
+    Screening counts are skipped: "Of 12,450 patients screened, 312 were randomised" gives 312.
+    """
+    counts: list[tuple[bool, int]] = []
     for pat in _N_PATTERNS:
         for m in pat.finditer(abstract):
             try:
@@ -403,9 +421,16 @@ def extract_sample_size(abstract: str) -> int | None:
             # Skip years and implausible values.
             if 1900 <= n <= 2100 and not m.group(0).lower().startswith(("n", "total")):
                 continue
-            if 1 <= n < 50_000_000:
-                best = n if best is None else max(best, n)
-    return best
+            if not 1 <= n < 50_000_000:
+                continue
+            clause = _clause(abstract, m.start(), m.end())
+            if _SCREENED.search(clause):
+                continue
+            counts.append((bool(_ENROLLED.search(clause)), n))
+    if not counts:
+        return None
+    enrolled = [n for is_enrolled, n in counts if is_enrolled]
+    return max(enrolled or [n for _, n in counts])
 
 
 def extract_study_count(abstract: str) -> int | None:
