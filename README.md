@@ -4,6 +4,8 @@
 
 **See at a glance whether a medical study has enough evidence to back its own conclusion — right on PubMed.**
 
+[Add to Chrome](https://chromewebstore.google.com/detail/pubmed-appraiser/pknfbbcojkoknmnpmkmapdonjdnkflcl) · [Try the demo](https://huggingface.co/spaces/victoria-lpt/pubmed-appraiser)
+
 ![The PubMed Appraiser panel under a PubMed article title: Supported, with the reasons why](docs/screenshots/extension-article.png)
 
 Open any article on PubMed and a panel under the title gives you a plain-language verdict and the
@@ -34,16 +36,23 @@ back their conclusions. Chips use the abstract for speed; open a paper for the f
 
 ![Verdict chips next to each PubMed search result for "vitamin D supplementation depression"](docs/screenshots/extension-search.png)
 
-### Install it (2 minutes)
+### Install it
 
-The extension works straight away: verdicts come from a shared appraiser server, so there's nothing
-else to install. Until it's listed on the Chrome Web Store, add it like this:
+**[Add PubMed Appraiser to Chrome](https://chromewebstore.google.com/detail/pubmed-appraiser/pknfbbcojkoknmnpmkmapdonjdnkflcl)** from the Chrome Web Store, then open any
+[PubMed](https://pubmed.ncbi.nlm.nih.gov/) page. That's it: verdicts come from a shared appraiser
+server, so there's nothing else to install.
+
+Want to try it first? The [online demo](https://huggingface.co/spaces/victoria-lpt/pubmed-appraiser) shows example verdicts without installing anything.
+
+<details>
+<summary>Install from source instead</summary>
 
 1. [Download this repository](https://github.com/victoria-lpt/pubmed-appraiser/archive/refs/heads/main.zip)
    and unzip it (or `git clone` it).
 2. Open `chrome://extensions` and switch on **Developer mode** (top right).
 3. Click **Load unpacked** and choose the `extension/` folder inside it.
-4. Open any [PubMed](https://pubmed.ncbi.nlm.nih.gov/) page. That's it.
+
+</details>
 
 The first check of a paper takes a few seconds while it is downloaded and read; after a quiet spell the
 shared server also needs a few seconds to wake up. Verdicts are then cached in your browser for a week.
